@@ -3,11 +3,13 @@ const { sin, cos } = Math,
   TAU = 2 * Math.PI;
 // Merge the geometry of each rigid part to keep the number of draw calls low.
 export class Piece extends T.Group {
-  constructor(parent) {
+  constructor(parent, smooth = false) {
     super();
     parent.add(this);
     this.vertices = [];
     this.colors = [];
+    this.smooth = smooth;
+    this.normals = [];
   }
   addGeometry(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
     const col = new T.Color(color);
@@ -15,12 +17,15 @@ export class Piece extends T.Group {
     geo.rotateY(ry);
     geo.rotateZ(rz);
     geo.translate(x, y, z);
+    if (this.smooth && !geo.attributes.normal) geo.computeVertexNormals();
+    const normals = geo.attributes.normal;
     const pts = geo.attributes.position,
       idx = geo.index;
     for (let i = 0; i < (idx ? idx.count : pts.count); i++) {
       let j = idx ? idx.getX(i) : i;
       this.vertices.push(pts.getX(j), pts.getY(j), pts.getZ(j));
       this.colors.push(col.r, col.g, col.b);
+      if (this.smooth) this.normals.push(normals.getX(j), normals.getY(j), normals.getZ(j));
     }
     geo.dispose();
   }
@@ -56,11 +61,13 @@ export class Piece extends T.Group {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(this.vertices, 3));
     geo.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
-    geo.computeVertexNormals();
+    if (this.smooth) geo.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3));
+    else geo.computeVertexNormals();
     this.surface = new T.Mesh(geo, material);
     this.add(this.surface);
     delete this.vertices;
     delete this.colors;
+    delete this.normals;
     return this;
   }
 }

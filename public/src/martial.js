@@ -52,7 +52,7 @@ const band = (piece, c, y0, y1, w, d = w, z = 0) =>
   ]);
 function face(base, material, c) {
   const { skin, shadow, hair, tkd, judo, box, accent } = c;
-  const head = new Piece(base);
+  const head = new Piece(base, c.tkd);
   head.shell(
     skin,
     [
@@ -62,8 +62,13 @@ function face(base, material, c) {
       [0.117, 0.147, 0.147, 0.013],
       [0.179, 0.107, 0.119],
     ],
-    12,
+    tkd ? 24 : 12,
   );
+  if (tkd) {
+    for (const side of [-1, 1]) {
+      head.oval(skin, side * 0.093, -0.045, 0.151, 0.057, 0.048, 0.038, 0, side * 0.35, 0, 16);
+    }
+  }
   // Profile, angled eyelids and a small highlight read in the side-on camera.
   head.shell(
     skin,
@@ -79,10 +84,17 @@ function face(base, material, c) {
   for (const s of [-1, 1]) {
     head.oval(skin, s * 0.154, -0.022, 0.007, 0.026, 0.045, 0.029, 0, 0, 0, 7);
     head.oval(shadow, s * 0.165, -0.018, 0.015, 0.017, 0.026, 0.013, 0, 0, 0, 6);
+    if (tkd) {
+      head.oval(0x301b22, s * 0.077, 0.006, 0.174, 0.052, 0.019, 0.011, 0, s * 0.43, s * 0.16, 16);
+      head.oval(white, s * 0.077, 0.001, 0.183, 0.046, 0.015, 0.009, 0, s * 0.43, s * 0.16, 16);
+      head.oval(0x392c30, s * 0.064, 0.003, 0.194, 0.016, 0.017, 0.007, 0, s * 0.42, 0, 16);
+      head.oval(white, s * 0.061, 0.009, 0.201, 0.004, 0.005, 0.003);
+    } else {
     head.box(0x301b22, s * 0.077, 0.006, 0.174, 0.103, 0.037, 0.014, 0, s * 0.43, s * 0.16);
     head.box(white, s * 0.077, 0.001, 0.182, 0.096, 0.033, 0.014, 0, s * 0.43, s * 0.16);
     head.box(ink, s * 0.064, 0.003, 0.194, 0.033, 0.036, 0.012, 0, s * 0.42);
     head.box(white, s * 0.064, 0.009, 0.203, 0.009, 0.011, 0.006, 0, s * 0.42);
+    }
     head.box(hair, s * 0.077, 0.041, 0.18, 0.121, judo ? 0.032 : 0.019, 0.022, 0, s * 0.44, s * 0.29);
   }
   head.shell(
@@ -153,11 +165,11 @@ function face(base, material, c) {
     }
   }
   if (!tkd && !judo) band(head, box ? accent : scarlet, 0.069, 0.119, 0.181, 0.211, 0.003);
-  head.scale.setScalar(judo ? 1.088 : 1.104);
+  head.scale.setScalar(tkd ? 1.04 : judo ? 1.088 : 1.104);
   head.seal(material);
   let tail;
   if (tkd || (!box && !judo)) {
-    tail = new Piece(head);
+    tail = new Piece(head, c.tkd);
     tail.position.set(0, tkd ? 0.144 : 0.09, -0.166);
     if (tkd) {
       tail.oval(accent, 0, 0.007, -0.022, 0.081, 0.066, 0.06);
@@ -192,7 +204,7 @@ function face(base, material, c) {
 
 function body(base, material, c) {
   const { skin, cloth, accent, size, tkd, judo, gi, box } = c;
-  const hip = new Piece(base);
+  const hip = new Piece(base, c.tkd);
   hip.shell(cloth, [
     [-0.129, 0.237, 0.152],
     [0.014, 0.249, 0.173],
@@ -219,7 +231,7 @@ function body(base, material, c) {
   }
   hip.scale.x = size;
   hip.seal(material);
-  const jacket = new Piece(base);
+  const jacket = new Piece(base, c.tkd);
   jacket.shell(gi ? cloth : skin, [
     [0.081, 0.213, 0.151],
     [0.189, 0.204, 0.156],
@@ -246,6 +258,13 @@ function body(base, material, c) {
       [0.556, 0.129, 0.051, 0.166],
       [0.641, 0.119, 0.061, 0.107],
     ]);
+    if (tkd) {
+      const seam = c.altMode ? 0x38425a : 0xd6dce5;
+      for (const side of [-1, 1]) {
+        jacket.box(seam, side * 0.18, 0.29, 0.157, 0.009, 0.17, 0.008, -0.08, side * 0.38, side * 0.12);
+      }
+      jacket.box(seam, 0, 0.127, 0.18, 0.34, 0.012, 0.012);
+    }
     const lapel = tkd ? ink : c.altMode ? 0xcad7ee : 0x072489;
     for (const s of [-1, 1]) {
       jacket.box(lapel, s * 0.083, 0.517, 0.197, 0.072, 0.336, 0.048, -0.234, 0, -s * 0.5);
@@ -279,7 +298,7 @@ function body(base, material, c) {
 
 function limbs(base, material, c, s) {
   const { skin, shadow, cloth, accent, size, gi, tkd, judo, box } = c;
-  const upper = new Piece(base);
+  const upper = new Piece(base, c.tkd);
   upper.oval(gi ? cloth : skin, 0, 0.044, 0, 0.136, 0.139, 0.137);
   upper.shell(gi ? cloth : skin, [
     [0.015, 0.119, 0.119],
@@ -295,7 +314,7 @@ function limbs(base, material, c, s) {
   }
   upper.scale.x = upper.scale.z = size;
   upper.seal(material);
-  const fore = new Piece(base);
+  const fore = new Piece(base, c.tkd);
   fore.oval(gi ? cloth : skin, 0, 0, 0, gi ? 0.123 : 0.09, 0.107, gi ? 0.12 : 0.091);
   fore.shell(gi ? cloth : skin, [
     [0.003, 0.093, 0.096],
@@ -324,7 +343,7 @@ function limbs(base, material, c, s) {
   }
   fore.seal(material);
 
-  const thigh = new Piece(base);
+  const thigh = new Piece(base, c.tkd);
   thigh.shell(gi ? cloth : skin, [
     [-0.063, 0.125, 0.122],
     [0.102, 0.144, 0.153],
@@ -353,7 +372,7 @@ function limbs(base, material, c, s) {
   }
   thigh.scale.x = thigh.scale.z = size;
   thigh.seal(material);
-  const shin = new Piece(base);
+  const shin = new Piece(base, c.tkd);
   shin.oval(gi ? cloth : skin, 0, 0.01, 0, gi ? 0.124 : 0.096, 0.115, gi ? 0.13 : 0.104);
   shin.shell(gi ? cloth : skin, [
     [0.014, 0.105, 0.111],
@@ -370,7 +389,7 @@ function limbs(base, material, c, s) {
     band(shin, box ? accent : scarlet, box ? 0.18 : 0.373, box ? 0.212 : 0.389, box ? 0.103 : 0.084);
   }
   shin.seal(material);
-  const shoe = new Piece(base);
+  const shoe = new Piece(base, c.tkd);
   shoe.shell(box ? ink : skin, [
     [-0.144, 0.091, 0.185, 0.074],
     [-0.098, 0.108, 0.203, 0.075],
