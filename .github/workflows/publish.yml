@@ -68,3 +68,8 @@ jobs:
           check_file "src/main.js" src/main.js
           check_file "src/combat.js" src/combat.js
           check_file "style.css" style.css
+          check_file "animation.html" animation.html
+          check_file "animation.css" animation.css
+          check_file "src/animation-rig.js" src/animation-rig.js
+          check_file "src/animation-lab.js" src/animation-lab.js
+          check_file "assets/fighters/seoyun-rig.webp" assets/fighters/seoyun-rig.webp

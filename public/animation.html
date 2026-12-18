@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1423">
+<title>한서윤 · 2D 모션 테스트 | RUSHDOWN</title>
+<link rel="stylesheet" href="animation.css">
+</head>
+<body>
+<main>
+<header><a class="brand" href="/" aria-label="러시다운 홈"><img src="assets/rushdown.svg" alt="RUSHDOWN"></a><a class="back" href="/?illustration=1">기존 대전 시범 ↗</a></header>
+<div class="heading"><div><p class="sub">태권도 · 한서윤</p><h1>2D 모션 테스트</h1></div><p class="tag" id="current" aria-live="polite">대기</p></div>
+<section class="stage" aria-label="캐릭터 애니메이션 미리보기">
+  <canvas id="preview" aria-label="만화풍 한서윤 캐릭터 관절 애니메이션"></canvas>
+  <div class="status" id="loading" role="status">캐릭터 일러스트 불러오는 중…</div>
+  <div class="stage-label">SEOUL · TRAINING</div>
+  <button type="button" id="pause" class="stage-action" aria-label="애니메이션 일시 정지">Ⅱ</button>
+</section>
+<section class="controls" aria-label="애니메이션 동작 선택">
+  <div class="actions" id="actions">
+    <button data-action="idle" class="selected" aria-pressed="true"><kbd>1</kbd>대기</button>
+    <button data-action="walk" aria-pressed="false"><kbd>← →</kbd>이동</button>
+    <button data-action="punch" aria-pressed="false"><kbd>S</kbd>지르기</button>
+    <button data-action="kick" aria-pressed="false"><kbd>D</kbd>옆차기</button>
+    <button data-action="guard" aria-pressed="false"><kbd>W</kbd>막기</button>
+    <button data-action="dodge" aria-pressed="false"><kbd>A</kbd>회피</button>
+    <button data-action="hit" aria-pressed="false"><kbd>H</kbd>피격</button>
+    <button data-action="demo" aria-pressed="false"><kbd>V</kbd>연속 시범</button>
+  </div>
+  <div class="settings">
+    <label class="speed" for="speed">재생 속도 <select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></label>
+    <label class="check"><input type="checkbox" id="repeat" checked>반복</label>
+    <label class="check"><input type="checkbox" id="bones">관절 표시</label>
+    <button id="reset" class="reset" type="button">초기화</button>
+  </div>
+</section>
+<p class="note">동작을 선택해 준비·타격·복귀 흐름을 확인하세요. 이 화면은 한서윤의 애니메이션 검증용으로, 아직 실제 전투 판정은 연결하지 않았습니다.</p>
+</main>
+<script type="module" src="src/animation-lab.js"></script>
+</body>
+</html>
