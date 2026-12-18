@@ -27,3 +27,22 @@ test('unsupported costumes, teams and falls keep the existing rig', () => {
   assert.ok(!canIllustrate({...f,state:'thrown'},{alt:false},{size:1}));
   assert.ok(!canIllustrate({...f,ko:true},{alt:false},{size:1}));
 });
+
+test('Canvas fallback paints a selected, mirrored atlas cell and restores canvas state', async () => {
+  const { IllustrationPreview } = await import('../public/src/illustration.js');
+  const T = await import('../public/vendor/three.module.min.js');
+  const calls=[];
+  const ctx=Object.fromEntries(['save','restore','translate','scale','rotate','drawImage'].map(k=>[k,(...args)=>calls.push([k,...args])]));
+  const canvas={width:1280,height:720,getContext:()=>ctx};
+  const cam=new T.PerspectiveCamera(32,1280/720,.05,80);
+  cam.position.set(0,2.8,8);cam.lookAt(0,1,0);cam.updateMatrixWorld(true);
+  const preview=Object.create(IllustrationPreview.prototype);
+  preview.image={width:1536,height:1024};preview.right=false;
+  preview.drawCanvas(canvas,cam,{x:0,y:0,z:0},'kick',0,0);
+  const draw=calls.find(x=>x[0]==='drawImage');
+  assert.deepEqual(draw.slice(2,6),[0,512,768,512]);
+  assert.ok(draw.slice(6).every(Number.isFinite));
+  assert.deepEqual(calls.find(x=>x[0]==='scale'),['scale',-1,1]);
+  assert.equal(calls[0][0],'save');
+  assert.equal(calls.at(-1)[0],'restore');
+});

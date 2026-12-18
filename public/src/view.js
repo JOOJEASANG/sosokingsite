@@ -32,7 +32,7 @@ export class RingView {
     }
     this.mode = context ? 'webgl' : 'canvas';
     this.illustration = new IllustrationPreview(this.scene,
-      Boolean(context) && new URLSearchParams(location.search).get('illustration') === '1');
+      new URLSearchParams(location.search).get('illustration') === '1', Boolean(context));
     this.shadows = [];
     this.scene.add(new T.HemisphereLight(0xeef6ff, 0x8b9edc, 1.76));
     for (const [x, y, z, color, intensity] of [
@@ -283,7 +283,8 @@ export class RingView {
       shade.material.opacity = clamp(1 - f.y * 0.4, 0.15, 1);
     });
     if (this.renderer) this.illustration.draw(duel, fighters, this.rigs, this.motion.time, () => this.renderer.render(this.scene, this.cam));
-    else software(this.canvas, this.floor, this.rigs, this.cam, fighters, duel.edge);
+    else this.illustration.draw(duel, fighters, this.rigs, this.motion.time,
+      () => software(this.canvas, this.floor, this.rigs, this.cam, fighters, duel.edge), this.canvas, this.cam);
     const g = this.ctx;
     g.clearRect(0, 0, w, h);
     if (impact > 0.015) {

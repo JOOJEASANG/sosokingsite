@@ -32,25 +32,27 @@ export function atlasFrame(name, right) {
   };
 }
 export class IllustrationPreview {
-  constructor(scene, enabled) {
+  constructor(scene, enabled, webgl = true) {
     this.enabled = enabled;
     this.ready = false;
     this.right = true;
     if (!enabled) return;
+    this.webgl = webgl;
     this.material = new T.SpriteMaterial({ transparent: true, alphaTest: .035, depthWrite: false });
     this.sprite = new T.Sprite(this.material);
     this.sprite.visible = false;
-    scene.add(this.sprite);
+    if (webgl) scene.add(this.sprite);
     new T.TextureLoader().load(ILLUSTRATION_ATLAS, (texture) => {
       texture.colorSpace = T.SRGBColorSpace;
       texture.minFilter = T.LinearFilter;
       texture.generateMipmaps = false;
+      this.image = texture.image;
       this.material.map = texture;
       this.material.needsUpdate = true;
       this.ready = true;
     }, undefined, () => { this.ready = false; });
   }
-  draw(duel, fighters, rigs, time, render) {
+  draw(duel, fighters, rigs, time, render, canvas, camera) {
     if (!this.ready) return render();
     const index = fighters.findIndex((f,i) => rigs[i].group.visible && canIllustrate(f,rigs[i],duel));
     this.sprite.visible = index >= 0;
@@ -71,6 +73,31 @@ export class IllustrationPreview {
     this.material.color.setHex(f.flash > 3 ? 0xffb6a0 : 0xffffff);
     // Hide the original mesh only for drawing, not for effects or labels.
     rig.group.visible = false;
-    try { render(); } finally { rig.group.visible = true; }
+    try {
+      render();
+      if (!this.webgl && canvas && camera) this.drawCanvas(canvas, camera, f, name, breath, lean);
+    } finally { rig.group.visible = true; }
+  }
+  drawCanvas(canvas, camera, f, name, breath, lean) {
+    const { col, row, pivot, ground } = FRAMES[name];
+    const base = new T.Vector3(f.x, f.y + .015, f.z).project(camera);
+    const head = new T.Vector3(f.x, f.y + 2.135, f.z).project(camera);
+    const h = Math.abs(head.y - base.y) * canvas.height * .5 * (1 + breath - lean);
+    if (!Number.isFinite(h) || h < 1 || h > canvas.height * 3) return;
+    const w = h * 1.5 * (1 + lean * .1);
+    const x = (base.x + 1) * canvas.width * .5;
+    const y = (1 - base.y) * canvas.height * .5;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(this.right ? 1 : -1, 1);
+    ctx.rotate(lean * .25);
+    // Draw only the selected atlas cell; leave the original simulation,
+    // shadow, arena, HUD and attack effects untouched.
+    ctx.drawImage(this.image, col * 768, row * 512, 768, 512,
+      -pivot * w, -(1-ground)*h, w, h);
+    ctx.restore();
+
   }
 }
