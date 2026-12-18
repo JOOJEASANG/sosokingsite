@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 632 290" fill-rule="evenodd">
+  <title>RUSHDOWN</title>
+  <defs>
+    <filter id="rough" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".39 .77" numOctaves="3" seed="18" result="t"/>
+      <feColorMatrix in="t" type="matrix" values="0 0 0 0 1   0 0 0 0 1   0 0 0 0 1   0 0 0 10 -2.16" result="grain"/>
+      <feComposite in="SourceGraphic" in2="grain" operator="in"/>
+    </filter>
+    <mask id="scratches">
+      <path d="M0 0H632V290H0Z" fill="white"/>
+      <path d="M10 74l170 -29 -165 36z M211 116l50 -13 -47 15z M3 203l146 -37 -134 39z M8 217l75 -17 -75 19z M435 55l143 -32 -94 26z M352 203l21 -6 -53 9z M382 235l175 -43 -165 46z M463 213l111 -29 -64 20z M156 102l62 -15 -50 14z M189 55l-37 11 60 -14z M532 110l-87 17 78 -12z M184 268l114 -29 -89 19z M334 81l54 -15 -73 16z M100 129l172 -31 -123 29z M72 255l150 -33 -151 39z M125 161l196 -24 -180 29z M355 164l88 -19 -51 9z" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#scratches)" filter="url(#rough)">
+    <g transform="translate(84 27) skewX(-15) skewY(-3)">
+      <g fill="#f7f9ff">
+        <path d="M0 0H110L130 20V58L110 78H94L126 121H73L47 82H44V121H0ZM44 31V53H82L86 49V35L82 31Z"/>
+        <path d="M137 0H183V83L188 88H214L219 83V0H265V100L245 121H158L137 100Z"/>
+        <path d="M299 0H406L400 33H326L321 38V43L327 47L382 52L400 69V101L380 121H268L274 87H350L355 83V77L350 74L293 69L275 52V21Z"/>
+        <path d="M412 0H459V44H493V0H540V121H493V79H459V121H412Z" transform="translate(0 0) scale(.977 1) translate(6 0)"/>
+        <path d="M0 0L-57 11H0ZM4 25L-50 35H6ZM0 75L-41 88L1 84ZM415 116L544 93L498 109L490 113L550 98L485 118Z"/>
+      </g>
+      <g fill="#ffdc25" transform="translate(0 129)">
+        <path d="M0 0H102L123 20V102L103 122H0ZM43 35V87H73L79 81V41L73 35Z"/>
+        <path d="M152 0H244L262 18V103L243 122H150L131 103V20ZM181 34L175 40V82L181 88H212L218 82V40L212 34Z"/>
+        <path d="M265 0H309L316 61L332 0H363L377 61L385 0H426L404 122H358L347 75L333 122H288Z"/>
+        <path d="M432 0H471L510 57V0H551V122H513L473 65V122H432Z" transform="translate(0 0) scale(.912 1) translate(41 0)"/>
+        <path d="M1 3L-66 16L27 8ZM-2 30L-48 43L13 34L13 32L-2 35ZM0 61L-38 77L10 68ZM0 112L-43 124L11 118L-21 128L101 119Z M135 118L37 133L148 125Z M464 67L574 43L488 66Z M491 109L558 90L495 115Z M234 119L182 130L249 121Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

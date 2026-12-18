@@ -1,0 +1,11 @@
+node_modules/
+.firebase/
+firebase-debug*.log
+.env
+.env.*
+*service-account*.json
+*serviceAccount*.json
+*.pem
+.DS_Store
+coverage/
+

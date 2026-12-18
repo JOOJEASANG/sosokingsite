@@ -1,0 +1,15 @@
+{
+  "name": "rushdown-arena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs --host",
+    "test": "node --test tests/*.test.js",
+    "start": "node scripts/serve.mjs",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "three": "0.172.0"
+  }
+}

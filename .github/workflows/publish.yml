@@ -1,64 +1,48 @@
-name: SOSOKING publication
+name: RUSHDOWN checks and Firebase Hosting
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '15 21 * * *'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      generate:
-        description: Generate today's edition before deployment
-        type: boolean
-        default: false
 permissions:
-  contents: write
-concurrency:
-  group: sosokingsite-publication
-  cancel-in-progress: false
+  contents: read
+
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SOSOKINGSITE }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Generate daily edition
-        if: github.event_name == 'schedule' || inputs.generate == true
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
-        run: python scripts/publish.py
-      - name: Validate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check game scripts
         run: |
-          python -m py_compile scripts/publish.py
-          python -c "import json; x=json.load(open('public/content.json')); assert x['articles']; assert len({a['id'] for a in x['articles']}) == len(x['articles']); assert all(a['section'] in ('창작소','공작소') for a in x['articles'])"
-          python -c "import re; from pathlib import Path; Path('/tmp/site.js').write_text(re.search(r'<script>(.*?)</script>',Path('public/index.html').read_text(),re.S).group(1))"
-          node --check /tmp/site.js
-      - name: Save edition
-        if: github.event_name == 'schedule' || inputs.generate == true
+          for file in public/src/*.js scripts/*.mjs; do node --check "$file"; done
+      - name: Test combat and assets
+        run: npm test
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: sosokingsite-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read Hosting project
+        id: target
         run: |
-          git config user.name 'sosoking-editor[bot]'
-          git config user.email 'sosoking-editor[bot]@users.noreply.github.com'
-          git add public/content.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Publish daily edition"
-            git push origin HEAD:main
-          fi
-      - name: Deploy Firebase Hosting
-        if: env.FIREBASE_SERVICE_ACCOUNT != ''
+          node -e "const id=JSON.parse(require('node:fs').readFileSync('.firebaserc','utf8')).projects.default; if(!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(id)) throw Error('Invalid Firebase project'); console.log('project='+id)" >> "$GITHUB_OUTPUT"
+      - name: Deploy game to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SOSOKINGSITE }}
-          projectId: sosokingsite
+          projectId: ${{ steps.target.outputs.project }}
           channelId: live
-      - name: Deployment credentials missing
-        if: env.FIREBASE_SERVICE_ACCOUNT == ''
-        run: echo "::warning::Firebase deployment secret not configured. Site was not deployed."
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_SOSOKINGSITE }}
