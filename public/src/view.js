@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { addInk } from './toon.js';
 import { Motion } from './motion.js';
+import { IllustrationPreview } from './illustration.js';
 import { FighterRig } from './rig.js';
 import { runway, platform } from './stage.js';
 import { software } from './software.js';
@@ -30,6 +31,8 @@ export class RingView {
       this.renderer.setClearColor(0x000000, 0);
     }
     this.mode = context ? 'webgl' : 'canvas';
+    this.illustration = new IllustrationPreview(this.scene,
+      Boolean(context) && new URLSearchParams(location.search).get('illustration') === '1');
     this.shadows = [];
     this.scene.add(new T.HemisphereLight(0xeef6ff, 0x8b9edc, 1.76));
     for (const [x, y, z, color, intensity] of [
@@ -279,7 +282,7 @@ export class RingView {
       shade.position.set(f.x, 0.013, f.z);
       shade.material.opacity = clamp(1 - f.y * 0.4, 0.15, 1);
     });
-    if (this.renderer) this.renderer.render(this.scene, this.cam);
+    if (this.renderer) this.illustration.draw(duel, fighters, this.rigs, this.motion.time, () => this.renderer.render(this.scene, this.cam));
     else software(this.canvas, this.floor, this.rigs, this.cam, fighters, duel.edge);
     const g = this.ctx;
     g.clearRect(0, 0, w, h);
