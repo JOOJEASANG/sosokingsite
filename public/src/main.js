@@ -25,19 +25,20 @@ const sides = all('.side'),
     energy: -1,
   }));
 const record = { wins: 0, losses: 0, streak: 0, current: 0, level: 1, audio: true };
+const illustrationMode = new URLSearchParams(location.search).get('illustration') === '1';
 let pair = standardPair.slice();
 let venue = venueFor('seoul');
 let demonstration = null,
   log = restoreHistory(),
   storageOK = true;
-const storeName = 'rushdown.v1';
+const storeName = illustrationMode ? 'rushdown.illustration.v2' : 'rushdown.v1';
 try {
   const prev = JSON.parse(localStorage.getItem(storeName) || '{}');
   for (const k of Object.keys(record))
     if (Number.isSafeInteger(prev[k]) && prev[k] >= 0 && k !== 'audio') record[k] = prev[k];
   if (record.level > 2) record.level = 1;
   record.audio = prev.audio !== false;
-  if (validPair(prev.pair)) pair = prev.pair;
+  if (!illustrationMode && validPair(prev.pair)) pair = prev.pair;
   venue = venueFor(prev.venue);
   log = restoreHistory(prev.log, record);
 } catch {}
@@ -177,7 +178,11 @@ const pick = makePicker(
     else if (game) exit();
   },
 );
-$('#select').onclick = $('#swap').onclick = () => pick(pair);
+$('#select').onclick = $('#swap').onclick = () => illustrationMode ? note('일러스트 시범: 한서윤 · 오강호 1대1 전용') : pick(pair);
+if (illustrationMode) {
+  $('#select .edit').firstChild.textContent = '일러스트 시범 ';
+  all('[data-size]').forEach(b => { b.disabled = b.dataset.size !== '1'; });
+}
 all('[data-size]').forEach(
   (b) =>
     (b.onclick = () => {
@@ -407,8 +412,17 @@ function clear() {
   releasePad();
   all('.pressed').forEach((e) => e.classList.remove('pressed'));
 }
-function play(practice) {
+let starting = false;
+async function play(practice) {
+  if (starting) return;
   if (!view) view = new RingView($('#ring'), $('#fx'), $('#sky'));
+  if (illustrationMode && !view.illustration.ready) {
+    starting = true;
+    note('일러스트 캐릭터 불러오는 중…');
+    const ready = await view.illustration.loading;
+    starting = false;
+    if (!ready) { note('캐릭터 그림을 불러오지 못했습니다. 새로고침해 주세요.'); return; }
+  }
   if (dialog.open) dialog.close();
   page = '';
   returnPage = '';
@@ -581,6 +595,7 @@ function openDialog(kind) {
   $('#examples').hidden = !demo;
   $('#swap').hidden = !(result || (pause && game.practice));
   $('#swapVenue').hidden = $('#swap').hidden;
+  if (illustrationMode) $('#swap').hidden = true;
   $('#primary').textContent = demo ? '연습 계속하기' : help ? '확인' : pause ? '계속하기' : '다시 대전';
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -636,7 +651,7 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       play(false);
     }
-    if (code === 'KeyC') pick(pair);
+    if (code === 'KeyC' && !illustrationMode) pick(pair);
     if (code === 'KeyG') chooseVenue(venue.id);
     if (code === 'KeyP') play(true);
     if (code === 'KeyH') openDialog('help');
