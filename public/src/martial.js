@@ -64,6 +64,11 @@ function face(base, material, c) {
     ],
     tkd ? 24 : 12,
   );
+  if (tkd) {
+    for (const side of [-1, 1]) {
+      head.oval(skin, side * 0.093, -0.045, 0.151, 0.057, 0.048, 0.038, 0, side * 0.35, 0, 16);
+    }
+  }
   // Profile, angled eyelids and a small highlight read in the side-on camera.
   head.shell(
     skin,
@@ -79,10 +84,17 @@ function face(base, material, c) {
   for (const s of [-1, 1]) {
     head.oval(skin, s * 0.154, -0.022, 0.007, 0.026, 0.045, 0.029, 0, 0, 0, 7);
     head.oval(shadow, s * 0.165, -0.018, 0.015, 0.017, 0.026, 0.013, 0, 0, 0, 6);
+    if (tkd) {
+      head.oval(0x301b22, s * 0.077, 0.006, 0.174, 0.052, 0.019, 0.011, 0, s * 0.43, s * 0.16, 16);
+      head.oval(white, s * 0.077, 0.001, 0.183, 0.046, 0.015, 0.009, 0, s * 0.43, s * 0.16, 16);
+      head.oval(0x392c30, s * 0.064, 0.003, 0.194, 0.016, 0.017, 0.007, 0, s * 0.42, 0, 16);
+      head.oval(white, s * 0.061, 0.009, 0.201, 0.004, 0.005, 0.003);
+    } else {
     head.box(0x301b22, s * 0.077, 0.006, 0.174, 0.103, 0.037, 0.014, 0, s * 0.43, s * 0.16);
     head.box(white, s * 0.077, 0.001, 0.182, 0.096, 0.033, 0.014, 0, s * 0.43, s * 0.16);
     head.box(ink, s * 0.064, 0.003, 0.194, 0.033, 0.036, 0.012, 0, s * 0.42);
     head.box(white, s * 0.064, 0.009, 0.203, 0.009, 0.011, 0.006, 0, s * 0.42);
+    }
     head.box(hair, s * 0.077, 0.041, 0.18, 0.121, judo ? 0.032 : 0.019, 0.022, 0, s * 0.44, s * 0.29);
   }
   head.shell(
@@ -246,6 +258,13 @@ function body(base, material, c) {
       [0.556, 0.129, 0.051, 0.166],
       [0.641, 0.119, 0.061, 0.107],
     ]);
+    if (tkd) {
+      const seam = c.altMode ? 0x38425a : 0xd6dce5;
+      for (const side of [-1, 1]) {
+        jacket.box(seam, side * 0.18, 0.29, 0.157, 0.009, 0.17, 0.008, -0.08, side * 0.38, side * 0.12);
+      }
+      jacket.box(seam, 0, 0.127, 0.18, 0.34, 0.012, 0.012);
+    }
     const lapel = tkd ? ink : c.altMode ? 0xcad7ee : 0x072489;
     for (const s of [-1, 1]) {
       jacket.box(lapel, s * 0.083, 0.517, 0.197, 0.072, 0.336, 0.048, -0.234, 0, -s * 0.5);
