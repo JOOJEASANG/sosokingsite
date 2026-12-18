@@ -1,7 +1,7 @@
 // Procedural hard-surface fighter rigs. Feet and hands are driven by two-bone IK.
 import * as T from '../vendor/three.module.min.js';
 import { clamp } from './combat.js';
-const { sin, cos, abs, max, min, pow, PI, sqrt } = Math,
+const { sin, cos, abs, max, min, PI, sqrt } = Math,
   TAU = PI * 2;
 const point = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const up = point(0, 1, 0);
@@ -18,69 +18,9 @@ const THEMES = [
   { cloth: 0x1141f4, light: 0x2677ff, deep: 0x061383, glow: 0x24f4ff, shine: 0xdeffff },
   { cloth: 0xec182c, light: 0xff4533, deep: 0x820e23, glow: 0xff2b1a, shine: 0xffecd6 },
 ];
-// Merge the geometry of each rigid part to keep the number of draw calls low.
-class Piece extends T.Group {
-  constructor(parent) {
-    super();
-    parent.add(this);
-    this.vertices = [];
-    this.colors = [];
-  }
-  addGeometry(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    const col = new T.Color(color);
-    geo.rotateX(rx);
-    geo.rotateY(ry);
-    geo.rotateZ(rz);
-    geo.translate(x, y, z);
-    const pts = geo.attributes.position,
-      idx = geo.index;
-    for (let i = 0; i < (idx ? idx.count : pts.count); i++) {
-      let j = idx ? idx.getX(i) : i;
-      this.vertices.push(pts.getX(j), pts.getY(j), pts.getZ(j));
-      this.colors.push(col.r, col.g, col.b);
-    }
-    geo.dispose();
-  }
-  box(c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
-    this.addGeometry(new T.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
-  }
-  oval(c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, n = 10) {
-    this.addGeometry(new T.SphereGeometry(1, n, 7).scale(w, h, d), c, x, y, z, rx, ry, rz);
-  }
-  // rows: [height, half width, half depth, depth offset, side offset]
-  shell(c, rows, n = 10) {
-    const v = [],
-      ix = [];
-    for (let [j, [y, w, d, z = 0, x = 0]] of rows.entries()) {
-      for (let i = 0; i < n; i++) {
-        const a = ((i + 0.5) * TAU) / n;
-        v.push(x + w * sin(a), y, z + d * cos(a));
-        if (j) {
-          let l = j * n + i,
-            r = j * n + ((i + 1) % n);
-          ix.push(l - n, r - n, l, l, r - n, r);
-        }
-      }
-    }
-    const top = (rows.length - 1) * n;
-    for (let i = 1; i < n - 1; i++) ix.push(0, i + 1, i, top, top + i, top + i + 1);
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
-    g.setIndex(ix);
-    this.addGeometry(g, c);
-  }
-  seal(material) {
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(this.vertices, 3));
-    geo.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
-    geo.computeVertexNormals();
-    this.surface = new T.Mesh(geo, material);
-    this.add(this.surface);
-    delete this.vertices;
-    delete this.colors;
-    return this;
-  }
-}
+import { celMaterial } from './toon.js';
+import { Piece } from './piece.js';
+import { martialArtist } from './martial.js';
 function bodyParts(base, p, c, red) {
   const hip = new Piece(base);
   hip.shell(P.black, [
@@ -343,135 +283,294 @@ function solve(a, b, start, end, pole, l1, l2, twist = 0) {
   bone(a, start, joint, l1, twist);
   bone(b, joint, end, l2, twist);
 }
-const strikes = { kick: 1, axe: 1, rise: 1 };
+const kicks = new Set(['kick', 'axe', 'rise', 'round', 'front', 'spin', 'side', 'teep']);
+const rear = new Set([
+  'cross',
+  'kick',
+  'axe',
+  'rush',
+  'counter',
+  'round',
+  'uppercut',
+  'knee',
+  'flying',
+  'elbow',
+  'body',
+]);
+const mix = (a, b, t) => a + (b - a) * t;
+const angleMix = (a, b, t) => a + Math.atan2(sin(b - a), cos(b - a)) * t;
+const stances = {
+  // shoulder turn, height, forward lean, lead and rear guard height, reach, foot spread, bounce
+  seoyun: [0.86, 1.037, 0.068, 0.54, 0.49, 0.69, 0.39, 0.038],
+  kangho: [0.29, 0.931, 0.286, 0.49, 0.43, 0.738, 0.328, 0.017],
+  rio: [0.56, 0.979, 0.19, 0.77, 0.725, 0.505, 0.32, 0.036],
+  narin: [0.38, 1.018, 0.112, 0.732, 0.719, 0.601, 0.302, 0.025],
+  classic: [0.56, 1.01, 0.143, 0.637, 0.576, 0.73, 0.334, 0.026],
+};
+
 export class FighterRig {
-  constructor(scene, id) {
+  constructor(scene, id, style = id ? 'raze' : 'volt', alternate = false) {
     this.group = new T.Group();
     scene.add(this.group);
     this.id = id;
-    this.material = new T.MeshPhongMaterial({
-      vertexColors: true,
-      flatShading: true,
-      shininess: 12,
-      specular: 0x1d2032,
-    });
-    const c = THEMES[id];
-    Object.assign(this, bodyParts(this.group, this.material, c, id));
-    this.sides = [-1, 1].map((s) => limb(this.group, this.material, c, s, id));
+    this.style = style;
+    this.material = celMaterial();
+    if (style === 'volt' || style === 'raze') {
+      const helmet = style === 'raze';
+      const c = THEMES[Number(helmet !== alternate)];
+      Object.assign(this, bodyParts(this.group, this.material, c, helmet));
+      this.shoulderWidth = 0.316;
+      this.sides = [-1, 1].map((s) => limb(this.group, this.material, c, s, helmet));
+    } else Object.assign(this, martialArtist(this.group, this.material, style, alternate));
     this.trailPoint = point();
     this.headPoint = point();
   }
+  reset() {
+    this.poseKey = null;
+    this.last = null;
+    this.from = null;
+  }
   pose(f, t) {
-    const { group, head, hip, jacket, id } = this,
-      mirror = id ? -1 : 1;
-    const pulse = sin(t * 0.128 + id * 2),
-      move = f.move,
-      kind = move?.kind;
-    const step = sin(f.stride),
-      edge = f.frame / (f.duration || 1);
-    const start = move ? smooth(f.frame / (move.wind * 0.6)) : 0;
-    const fire = move ? smooth((f.frame / move.wind - 0.41) / 0.59) : 0;
-    const ret = move ? 1 - smooth((f.frame - move.wind - 2) / (move.total - move.wind - 3)) : 0;
+    const { group, head, hip, jacket, id, style } = this,
+      mirror = id % 2 ? -1 : 1;
+    const { move, state, frame } = f,
+      kind = move?.kind,
+      rush = f.key === 'rush';
+    const [stance, baseHeight, tilt, frontGuard, rearGuard, reach, spread, bounce] =
+      stances[style] || stances.classic;
+    const phase = t * (style === 'rio' ? 0.194 : style === 'kangho' ? 0.105 : 0.139) + id * 2;
+    const pulse = sin(phase),
+      step = sin(f.stride),
+      edge = frame / (f.duration || 1);
+    const kick = kicks.has(kind),
+      knee = kind === 'knee' || kind === 'flying';
+    const elbow = kind === 'elbow' || kind === 'slash',
+      both = kind === 'grip' || kind === 'shove';
+    const active = (rear.has(kind) ? -1 : 1) * mirror;
+    const block = state === 'guard' ? 1 : 0;
+    const throwing = state === 'throw',
+      victim = state === 'thrown';
+    const wind = move ? frame / move.wind : 0;
+    const fire = move ? smooth((wind - 0.43) / 0.57) : 0;
+    const ret = move ? 1 - smooth((frame - move.wind - 2) / (move.total - move.wind - 3)) : 0;
     const ext = fire * ret,
-      pull = start * (1 - fire);
-    const kick = !!strikes[kind],
-      high = kind === 'axe',
-      rush = kind === 'rush';
-    const active = (['cross', 'kick', 'axe', 'rush', 'counter'].includes(kind) ? -1 : 1) * mirror;
-    const hurt = f.state === 'hit' ? (1 - smooth(edge)) * (f.fallen ? 1 : 0.63) : 0;
-    const slip = f.state === 'slip' ? sin(PI * edge) : 0;
-    const lose = f.state === 'lose' ? smooth(f.frame / 25) : 0;
-    const win = f.state === 'win' ? smooth(f.frame / 42) : 0;
+      pull = move ? smooth(wind / 0.55) * (1 - fire) : 0;
+    const hurt = state === 'hit' && !f.grounded ? (1 - smooth(edge)) * (f.fallen ? 1 : 0.63) : 0;
+    const slip = state === 'slip' ? sin(PI * edge) : 0;
+    const lose = state === 'lose' && !f.grounded ? smooth(frame / 25) : 0;
+    const win = state === 'win' ? smooth(frame / 42) : 0;
+    const turn = throwing ? smooth(edge / 0.45) : 0,
+      drop = throwing ? smooth((edge - 0.48) / 0.46) : 0;
+    const carry = victim ? smooth(edge / 0.38) : 0;
+    const down = f.grounded ? -sin(f.pitch) : victim ? smooth((edge - 0.72) / 0.28) : lose;
+    const roll = f.pitch - (lose * PI) / 2;
     const bop = f.speed * abs(step);
-    let yaw = -mirror * 0.56 + active * (0.25 * pull - ext * (kick ? 0.5 : 0.72));
-    let lean =
-      0.143 +
-      0.025 * pulse +
-      0.07 * bop -
-      0.68 * hurt +
-      (kick ? -0.51 : 0.24) * ext -
+    const jump =
+      kind === 'flying' || (rush && kind === 'spin') ? 0.28 * (move ? smooth((wind - 0.28) / 0.67) : 0) * ret : 0;
+    const upper = kind === 'uppercut',
+      curved = kind === 'hook' || elbow;
+    const spin = kind === 'spin' ? -mirror * TAU * smooth(wind) : 0;
+    // Blend at the hips and IK targets, then solve. Blending individual
+    // bones after the solve would separate wrists and knees on a cancel.
+    const key = state + ':' + f.key;
+    if (this.poseKey !== key || t < this.prevTime) {
+      this.from = t < this.prevTime ? null : this.last;
+      this.changed = t;
+      this.poseKey = key;
+      this.fade =
+        state === 'hit' ? 2.2 : state === 'attack' ? Math.min(5, move.wind * 0.48) : state === 'recover' ? 8 : 5;
+    }
+    this.prevTime = t;
+    const a = this.from ? smooth((t - this.changed + 1) / this.fade) : 1;
+    const next = {};
+    const blend = (name, to) => {
+      if (a < 1) to.lerp(this.from[name], 1 - a);
+      next[name] = to.clone();
+      return to;
+    };
+    const turnBody = active * (0.33 * pull - ext * (kick ? 0.59 : curved ? 0.96 : 0.767));
+    let yaw = -mirror * stance + turnBody;
+    if (both || throwing) yaw = mix(yaw, -mirror * 0.14, throwing ? 1 : ext);
+    const lean =
+      tilt +
+      block * 0.155 +
+      0.023 * pulse +
+      0.064 * bop -
+      0.52 * hurt +
+      (kick ? -0.51 : knee ? -0.21 : kind === 'body' ? 0.47 : 0.25) * ext -
       0.19 * win +
       0.49 * slip +
-      0.07 * pull;
+      (upper ? 0.37 : 0.12) * pull +
+      0.31 * turn +
+      0.48 * drop;
     const waist =
-      1.01 + 0.026 * pulse + 0.064 * bop - 0.13 * pull - 0.165 * slip - 0.12 * hurt + 0.05 * ext + 0.08 * win;
-    group.position.set(f.x, f.y + lose * 0.23, f.z);
-    group.rotation.set(-lose * 1.56, f.yaw, (hurt * 0.22 + slip * 0.32) * mirror, 'YXZ');
-    group.position.z += cos(f.yaw) * lose * 0.32;
-    group.position.x += sin(f.yaw) * lose * 0.32;
-    const hips = point(kick ? -active * ext * 0.12 : 0, waist, slip * -0.16 + 0.054 * bop);
+      baseHeight -
+      block * 0.106 +
+      bounce * pulse +
+      0.047 * bop -
+      (upper ? 0.204 : 0.124) * pull -
+      0.16 * slip -
+      0.1 * hurt +
+      (upper ? 0.112 : 0.044) * ext +
+      0.068 * win -
+      0.242 * turn +
+      0.215 * drop;
+    const hips = blend(
+      'hips',
+      point(
+        kick || knee ? -active * ext * 0.111 : 0.043 * step * f.speed,
+        mix(waist, 0.983, down),
+        -0.133 * slip + 0.05 * bop + (kick ? 0.15 : upper ? 0.235 : 0.094) * ext,
+      ),
+    );
+    let twist = spin,
+      pitch = roll;
+    if (a < 1) {
+      twist = angleMix(this.from.twist, spin, a);
+      pitch = angleMix(this.from.pitch, roll, a);
+    }
+    next.twist = twist;
+    next.pitch = pitch;
+    const root = blend('root', point(jump, (hurt * 0.218 + slip * 0.268) * mirror, down));
+    group.rotation.set(pitch, f.facing + twist, root.y, 'YXZ');
+    // Pitch about the pelvis, not the feet. The shoulder roll and get-up
+    // share the same ground contact point, including a KO on landing.
+    const h = mix(hips.y, 0.228, root.z) + f.y + root.x;
+    group.position.set(f.x, h, f.z);
+    if ((victim || f.grounded) && f.y >= 0)
+      group.position.y = max(group.position.y, 0.248 - 0.89 * cos(pitch), 0.13 + 0.84 * cos(pitch));
+    group.position.sub(point(0, hips.y, 0).applyQuaternion(group.quaternion));
     hip.position.copy(hips);
-    hip.rotation.y = yaw * 0.45;
+    const body = blend(
+      'body',
+      point(
+        lean * (1 - down) * (1 - carry),
+        yaw * (1 - down) * (1 - carry),
+        (-active * 0.158 * ext + (slip * 0.35 + hurt * 0.19) * mirror) * (1 - down),
+      ),
+    );
+    hip.rotation.y = body.y * 0.49;
     jacket.position.copy(hips);
-    jacket.rotation.set(lean, yaw, -active * 0.16 * ext + (slip * 0.35 + hurt * 0.19) * mirror, 'ZXY');
+    jacket.rotation.set(body.x, body.y, body.z, 'ZXY');
     const torso = (x, y, z) => point(x, y, z).applyQuaternion(jacket.quaternion).add(hips);
-    head.position.copy(torso(0, 0.874, 0.062));
+    head.position.copy(torso(0, 0.871, 0.047));
     head.rotation.set(
-      0.116 + lean * 0.42 + 0.052 * pulse - win * 0.37 - hurt * 0.51,
-      yaw * 0.66,
-      -active * ext * 0.07,
+      0.088 + body.x * 0.44 + 0.026 * pulse - win * 0.37 - hurt * 0.41 + 0.29 * carry,
+      body.y * 0.29,
+      body.z * 0.48,
       'YXZ',
     );
-    const localZ = f.walkX * sin(f.yaw) + f.walkZ * cos(f.yaw);
-    const localX = f.walkX * cos(f.yaw) - f.walkZ * sin(f.yaw);
-    for (const { s, upper, fore, thigh, shin, shoe } of this.sides) {
+    if (this.tail)
+      this.tail.rotation.set(
+        0.14 + 0.105 * sin(phase - 0.5) + 0.26 * f.speed + 0.37 * ext + 0.37 * turn,
+        0.17 * cos(phase) + 0.4 * body.y,
+        0.11 * sin(0.55 * phase),
+      );
+    const localZ = f.walkX * sin(f.facing) + f.walkZ * cos(f.facing);
+    const localX = f.walkX * cos(f.facing) - f.walkZ * sin(f.facing);
+    // Triangular travel exactly opposes forward progress on the stance half.
+    // The other half swings over the deck instead of sliding back through it.
+    const travel = -Math.asin(step) / 4.1;
+    for (const { s, upper: arm, fore, thigh, shin, shoe } of this.sides) {
       const lead = s === mirror,
         using = s === active;
       const pos = hips.clone().add(point(s * 0.134, -0.012, 0).applyAxisAngle(up, hip.rotation.y));
+      const check =
+        style === 'narin' && lead && state === 'free' ? 0.093 * Math.pow(max(0, pulse), 2) * (1 - f.speed) : 0;
       const lift = f.speed * max(0, -cos(f.stride) * s);
       const foot = point(
-        s * 0.282 + localX * step * s * 0.25,
-        0.145 + 0.224 * lift,
-        (lead ? 0.334 : -0.391) * (1 - 0.4 * f.speed) + localZ * step * s * 0.341,
+        s * (style === 'kangho' ? 0.32 : 0.228) + localX * travel * s,
+        0.145 + 0.186 * lift + check,
+        (lead ? spread : -spread) * (1 - 0.56 * f.speed) + localZ * travel * s + check * 0.71,
       );
-      if (kick && using) {
-        foot.lerp(point(s * 0.19, 0.81, 0.424), pull);
-        foot.lerp(point(s * 0.042, high ? 1.69 : kind === 'rise' ? 1.49 : 1.19, high ? 1.04 : 1.13), ext);
+      let ankle = 0.23 * lift + check * 2.5,
+        toe = s * 0.27,
+        bank = 0;
+      if (throwing) foot.lerp(point(s * 0.28, 0.145, lead ? 0.27 : -0.12), turn);
+      if ((kick || knee) && using) {
+        const high = kind === 'axe' || kind === 'spin' || kind === 'round';
+        const chamber = pull + max(0, ret * (1 - ret) * 2.1);
+        foot.lerp(point(s * 0.22, 0.788, 0.34), chamber);
+        if (knee) {
+          foot.lerp(point(s * 0.14, 1.001, 0.15), ext);
+          ankle += ext * 0.98;
+        } else {
+          const sweep = high ? sin(PI * fire) * s * 0.71 * ret : 0;
+          foot.lerp(point(s * 0.038, high ? 1.694 : kind === 'rise' ? 1.51 : 1.274, high ? 1.011 : 1.157), ext);
+          foot.x += sweep;
+          ankle += -0.73 * ext + 0.32 * pull;
+          bank = high ? active * ext * 0.98 : 0;
+        }
+      } else if (kick || knee) {
+        toe -= active * ext * (knee ? 0.27 : 1.12);
+        foot.lerp(point(s * 0.186, 0.145, -0.193), ext);
+        foot.y += jump * 0.66;
       }
-      foot.y += hurt * (lead ? 0.25 : 0.11);
-      foot.lerp(point(s * 0.225, waist - 0.958, lead ? 0.067 : -0.042), lose);
-      solve(thigh, shin, pos, foot, point(s * 0.43, 0, 1), 0.539, 0.5, -s * 0.24);
+      foot.y += hurt * (lead ? 0.242 : 0.099);
+      foot.lerp(point(s * 0.23, 0.26, lead ? -0.257 : 0.251), carry * (1 - down));
+      foot.lerp(point(s * 0.221, 0.013, lead ? 0.043 : -0.029), down);
+      blend('foot' + s, foot);
+      solve(thigh, shin, pos, foot, point(s * (knee ? 0.12 : 0.38), 0.12, 1), 0.539, 0.5, -s * 0.24);
       shoe.position.copy(foot);
-      shoe.rotation.set(
-        0.16 * lift + (kick && using ? -1.08 * ext + 0.21 * pull : 0),
-        s * 0.32,
-        high && using ? active * ext * 1.13 : 0,
-        'YXZ',
-      );
-      const shoulder = torso(s * 0.316, 0.544, 0.014);
+      const ankleAngles = blend('shoe' + s, point(ankle, toe, bank));
+      shoe.rotation.set(ankleAngles.x, ankleAngles.y, ankleAngles.z, 'YXZ');
+      const shoulder = torso(s * this.shoulderWidth, 0.544, 0.014);
       const hand = point(
-        s * (lead ? 0.183 : 0.24),
-        waist + (lead ? 0.637 : 0.576) + pulse * 0.031,
-        (lead ? 0.73 : 0.462) + s * 0.047 * step * f.speed,
+        s * (lead ? 0.186 : 0.229),
+        hips.y + (lead ? frontGuard : rearGuard) + 0.026 * pulse,
+        (lead ? reach : reach * 0.689) + s * 0.047 * step * f.speed,
       );
-      if (using && !kick) {
-        hand.lerp(point(s * 0.399, waist + 0.42, 0.124), pull);
+      let pole = point(s * 0.49, -1, -0.43);
+      if (both) {
+        hand.lerp(point(s * 0.34, hips.y + 0.39, 0.239), pull);
+        hand.lerp(point(s * 0.175, lead ? 1.57 : 1.34, 1.08), ext);
+      } else if (using && !(kick || knee)) {
+        hand.lerp(point(s * (curved ? 0.604 : 0.378), hips.y + (upper ? 0.11 : 0.446), 0.187), pull);
+        const arc = sin(PI * fire) * ret;
+        let y = kind === 'body' ? 1.17 : upper ? 1.846 : kind === 'counter' ? 1.426 : 1.66;
         hand.lerp(
-          point(
-            kind === 'hook' ? -0.11 * s : s * 0.064,
-            kind === 'jab' ? 1.71 : kind === 'counter' ? 1.414 : 1.59,
-            1.47,
-          ),
+          point(curved ? -s * 0.157 : s * 0.076, y, elbow ? 0.633 : upper ? 0.89 : curved ? 0.93 : 1.38),
           ext,
         );
-      } else if (kick || !using) {
-        hand.lerp(point(s * 0.54, waist + 0.462, kick ? -0.28 : 0.225), ext);
+        if (upper) {
+          hand.y -= 0.337 * arc;
+          hand.z += 0.284 * arc;
+        }
+        if (curved) {
+          hand.x += s * 0.424 * arc;
+          pole.lerp(point(s * 0.544, elbow ? 0.13 : -0.198, 1), ext);
+        }
+      } else if (knee) hand.lerp(point(s * 0.191, 1.723, 0.701), ext);
+      else
+        hand.lerp(point(s * (kick ? 0.561 : 0.22), hips.y + (kick ? 0.426 : 0.675), kick ? -0.233 : 0.377), ext);
+      if (block) {
+        hand.set(s * 0.137, hips.y + 0.796, 0.513);
+        pole.set(s * 0.228, -1, 0.194);
       }
-      hand.lerp(point(s * 0.48, waist + 0.46, -0.136), hurt);
-      hand.lerp(point(s * 0.216, waist + 0.532, 0.468), slip);
-      hand.lerp(lead ? point(s * 0.396, 2.41, 0.2) : point(s * 0.418, 0.994, 0.219), win);
-      hand.lerp(point(s * 0.63, 1.287, 0.012), lose);
-      solve(upper, fore, shoulder, hand, point(s * 0.53, -1, -0.43), 0.412, rush ? 0.489 : 0.441, yaw * 0.12);
-      if (using) this.trailPoint.copy(kick ? foot : hand);
+      if (throwing) {
+        hand.set(s * 0.227, lead ? 1.471 : 1.253, 0.907);
+        hand.lerp(point(s * 0.274, hips.y + 0.81, -0.231), turn);
+        hand.lerp(point(s * 0.217, 0.574, 1.034), drop);
+      }
+      hand.lerp(point(s * 0.421, 1.68, 0.35), carry);
+      hand.lerp(point(s * 0.544, hips.y + 0.499, -0.132), hurt);
+      hand.lerp(point(s * 0.205, hips.y + 0.581, 0.46), slip);
+      hand.lerp(lead ? point(s * 0.394, 2.431, 0.207) : point(s * 0.4, 0.958, 0.206), win);
+      hand.lerp(point(s * 0.687, 1.27, 0.071), down);
+      blend('hand' + s, hand);
+      blend('pole' + s, pole);
+      solve(arm, fore, shoulder, hand, pole, 0.412, 0.441, body.y * 0.12);
+      if (using) this.trailPoint.copy(knee ? shin.position : elbow ? fore.position : kick ? foot : hand);
     }
+    this.last = next;
     this.headPoint
       .copy(head.position)
-      .add(point(0, 0.416, 0))
+      .add(point(0, 0.41, 0))
       .applyQuaternion(group.quaternion)
       .add(group.position);
     this.trailPoint.applyQuaternion(group.quaternion).add(group.position);
     this.material.emissive.setHex(
-      f.flash > 3 ? 0x944431 : kind === 'rush' && ext < 0.9 ? (id ? 0x56150c : 0x0a315a) : 0,
+      f.flash > 3 ? 0x803824 : rush && ext < 0.9 ? (id % 2 ? 0x56150c : 0x0a315a) : 0,
     );
   }
 }

@@ -203,7 +203,7 @@ export function rooftop(scene, canvas) {
   brush.fillStyle = g;
   brush.fillRect(0, 0, 128, 128);
   const shadowMap = new T.CanvasTexture(sc);
-  return [0, 1].map(() => {
+  return [0, 1, 2, 3, 4, 5].map(() => {
     const o = object(
       new T.PlaneGeometry(2.36, 1.36),
       new T.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }),

@@ -7,43 +7,28 @@ export const LEVELS = ['쉬움', '보통', '어려움'];
 export const DODGE_COOLDOWN = 43;
 export const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const { hypot, sin, cos, atan2, min, max } = Math;
-const move = (kind, wind, total, reach, advance, damage, push, stun, lift = 0, power = false) => ({
-  kind,
-  wind,
-  total,
-  reach,
-  advance,
-  damage,
-  push,
-  stun,
-  lift,
-  power,
-});
-// Distances in metres, durations in ticks. Chains are based on committed inputs.
-export const MOVES = {
-  p: move('jab', 8, 22, 1.44, 0.37, 6, 0.17, 14),
-  pp: move('cross', 8, 23, 1.58, 0.39, 7, 0.19, 16),
-  ppp: move('hook', 10, 31, 1.55, 0.46, 11, 1.25, 23, 0.048, true),
-  k: move('kick', 14, 32, 1.87, 0.39, 9, 0.34, 18),
-  kp: move('cross', 9, 27, 1.58, 0.57, 9, 0.45, 17),
-  kk: move('axe', 15, 40, 1.92, 0.53, 13, 1.55, 25, 0.072, true),
-  pk: move('rise', 12, 33, 1.74, 0.47, 9, 0.28, 19, 0.127),
-  pkp: move('hook', 10, 33, 1.72, 0.65, 12, 1.12, 20, 0.05, true),
-  pkk: move('axe', 15, 40, 1.93, 0.68, 13, 1.73, 24, 0.06, true),
-  kpk: move('axe', 14, 40, 1.97, 0.69, 12, 1.6, 21, 0.065, true),
-  kpp: move('hook', 10, 32, 1.67, 0.51, 10, 1.2, 21, 0.052, true),
-  ppk: move('axe', 13, 38, 1.91, 0.57, 14, 1.88, 25, 0.083, true),
-  counter: move('counter', 7, 27, 2.1, 0.86, 17, 1.29, 28, 0.07, true),
-  rush: move('rush', 19, 46, 1.94, 2.15, 24, 2.55, 31, 0.11, true),
-};
-function makeFighter(id) {
-  const dir = id ? -1 : 1;
+import { roster, validPair } from './roster.js';
+export { MOVES } from './roster.js';
+function makeFighter(id, style) {
+  const dir = id % 2 ? -1 : 1;
   return {
     id,
+    style,
+    team: id % 2,
+    ko: false,
+    lastHit: null,
+    focus: id ^ 1,
+    guard: 100,
+    guardWait: 0,
+    guardUntil: 0,
+    guardFlash: 0,
+    pitch: 0,
+    grounded: false,
     x: -dir * 1.87,
     z: 0,
     y: 0,
     yaw: (dir * Math.PI) / 2,
+    facing: (dir * Math.PI) / 2,
     hp: 100,
     charge: 0,
     vx: 0,
@@ -68,7 +53,7 @@ function makeFighter(id) {
     punches: 0,
     slipX: 0,
     slipZ: 0,
-    aiWait: 26,
+    aiWait: 26 + Math.floor(id / 2) * 8,
     aiPlan: '',
     fallen: false,
     outside: false,
@@ -89,14 +74,33 @@ function slide(f, x, z, amount) {
   f.x += x * amount;
   f.z += z * amount;
 }
+const ease = (n) => {
+  n = clamp(n, 0, 1);
+  return n * n * (3 - 2 * n);
+};
+const locked = (f) => f.state === 'throw' || f.state === 'thrown';
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z);
 export class Duel {
   constructor({
+    pair = ['volt', 'raze'],
     level = 1,
     practice = false,
     seed = Math.floor(Math.random() * 4294967296),
     emit = () => {},
   } = {}) {
+    if (!validPair(pair)) throw new RangeError('Unknown fighters');
+    this.pair = practice ? pair.slice(0, 2) : pair.slice();
+    this.size = this.pair.length / 2;
+    this.totals = this.pair.map(() => ({
+      hits: 0,
+      damage: 0,
+      ko: 0,
+      blocks: 0,
+      perfect: 0,
+      best: 0,
+      controlled: false,
+    }));
+    this.totals[0].controlled = true;
     this.level = level;
     this.practice = practice;
     this.seed = seed;
@@ -113,7 +117,13 @@ export class Duel {
     return this.seed / 4294967296;
   }
   reset() {
-    this.fighters = [makeFighter(0), makeFighter(1)];
+    this.fighters = this.pair.map((style, i) => makeFighter(i, style));
+    this.active = 0;
+    this.switchWait = 0;
+    this.grabs = [];
+    for (const f of this.fighters) {
+      f.z = this.size === 1 ? 0 : this.size === 2 ? (f.id < 2 ? 1.23 : -1.23) : [0, -2.19, 2.19][f.id >> 1];
+    }
     this.phase = this.practice ? 'fight' : 'intro';
     this.clock = CLOCK * HZ;
     this.delay = this.practice ? 0 : INTRO;
@@ -128,9 +138,56 @@ export class Duel {
     }
     this.emit('reset', this.round);
   }
-  command(key, id = 0) {
+  get grapple() {
+    return this.grabs[0];
+  }
+  get player() {
+    return this.fighters[this.active];
+  }
+  switchPlayer(forced = false) {
+    if (this.size === 1 || this.phase !== 'fight' || (!forced && this.switchWait > 0)) return false;
+    for (let i = 1; i < this.size; i++) {
+      const next = this.fighters[(this.active + i * 2) % this.pair.length];
+      if (next.ko) continue;
+      for (const f of [this.player, next]) {
+        f.buffer.length = 0;
+        f.aiPlan = '';
+        f.combo = f.comboTime = f.total = 0;
+        f.guardUntil = 0;
+        f.aiWait = 8;
+      }
+      this.active = next.id;
+      this.totals[next.id].controlled = true;
+      this.switchWait = 20;
+      this.emit('switch', next.id);
+      return true;
+    }
+    return false;
+  }
+  opponent(f) {
+    let chosen = null,
+      best = Infinity;
+    for (const o of this.fighters) {
+      if (o.team === f.team || o.ko) continue;
+      const committed = f.state === 'attack' && f.frame <= f.move.wind;
+      const cost =
+        distance(f, o) +
+        (locked(o) ? 20 : 0) +
+        (o.grounded ? 2 : 0) -
+        (o.id === f.focus ? (committed ? 2 : 0.21) : 0) -
+        (f.id !== this.active && (o.id ^ 1) === f.id ? 0.4 : 0);
+      if (cost < best) {
+        best = cost;
+        chosen = o;
+      }
+    }
+    if (chosen) f.focus = chosen.id;
+    return chosen;
+  }
+  command(key, id = this.active) {
     if (this.phase !== 'fight' || !['p', 'k', 'a', 'rush'].includes(key)) return;
     const f = this.fighters[id];
+    if (!f || f.ko || locked(f)) return;
     if (key === 'rush' && f.charge < 100) {
       this.emit('low', f.id);
       return;
@@ -142,9 +199,10 @@ export class Duel {
       f.buffer.push({ key, until: this.ticks + (f.state === 'hit' ? 10 : 22) + waiting * 15 });
   }
   attack(f, o, key) {
-    const m = MOVES[key];
+    const m = roster[f.style].moves[key];
     enter(f, 'attack', m.total);
     target(f, o);
+    f.manual = f.id === this.active;
     f.key = key;
     f.move = m;
     f.punches = key === 'p' || key === 'pp' || key === 'ppp' ? f.punches + 1 : 0;
@@ -155,8 +213,9 @@ export class Duel {
     if (key === 'counter') this.emit('counter', f.id);
   }
   ai(f, o) {
+    const profile = roster[f.style];
     const d = distance(f, o),
-      lv = this.level,
+      lv = f.team === 0 ? 1 : this.level,
       r = hypot(f.x, f.z);
     const ax = (o.x - f.x) / (d || 1),
       az = (o.z - f.z) / (d || 1);
@@ -175,9 +234,9 @@ export class Duel {
     }
     if (f.state !== 'free') return [0, 0];
     if (this.practice) {
-      if (d > 1.54) return [ax * 0.65, az * 0.65];
+      if (d > min(1.54, profile.range)) return [ax * 0.65, az * 0.65];
       if (!f.aiWait) {
-        this.command('k', 1);
+        this.command('k', f.id);
         f.aiWait = 108;
       }
       return [0, 0];
@@ -185,9 +244,14 @@ export class Duel {
     const incoming = o.state === 'attack' && o.frame >= 3 && o.move.wind - o.frame <= 9 && o.move.wind >= o.frame;
     if (incoming && d < 2.35 && f.cooldown === 0 && f.read !== this.ticks - o.frame) {
       f.read = this.ticks - o.frame;
+      if (!o.move.throwTicks && f.guard > 18 && this.random() < [0.035, 0.149, 0.23][lv]) {
+        f.guardUntil = this.ticks + o.move.wind - o.frame + 6;
+        f.aiPlan = '';
+        return [0, 0];
+      }
       const repeated = o.punches > 3 && o.move.kind === 'jab';
       if (this.random() < [0.105, 0.225, 0.485][lv] + (repeated ? [0, 0.125, 0.28][lv] : 0)) {
-        this.command('a', 1);
+        this.command('a', f.id);
         f.aiPlan = '';
         f.aiWait = [80, 34, 19][lv];
         return d > 1.78 ? [ax - az * 0.36, az + ax * 0.36] : [-az * 0.54 + ax * 0.12, ax * 0.54 + az * 0.12];
@@ -195,25 +259,26 @@ export class Duel {
     }
     if (lv > 0 && o.punches >= 3 && f.cooldown === 0 && d < 2.18 && o.state === 'attack' && o.frame < 3)
       return [0, 0];
-    if (d < 1.76 && f.aiWait <= 0) {
-      if (f.charge >= 100 && this.random() < 0.74) this.command('rush', 1);
+    if (d < profile.range && f.aiWait <= 0) {
+      if (f.charge >= 100 && this.random() < 0.74) this.command('rush', f.id);
       else {
-        const plans = [
-          ['p', 'k', 'p', 'pp', 'k'],
-          ['pp', 'pk', 'ppk', 'kk', 'k', 'ppp'],
-          ['pkk', 'kpk', 'ppk', 'ppp', 'kk', 'ppk'],
-        ][lv];
+        const plans =
+          lv === 0
+            ? ['p', 'k', 'pp', 'k']
+            : lv === 1
+              ? profile.plans
+              : profile.plans.filter((key) => key.length > 1);
         const plan = plans[Math.floor(this.random() * plans.length)];
         f.aiPlan = plan.slice(1);
-        this.command(plan[0], 1);
+        this.command(plan[0], f.id);
       }
       f.aiWait = [103, 81, 63][lv] + Math.floor(this.random() * [44, 28, 22][lv]);
     } else if (f.charge === 100 && d > 2.1 && d < 3.65 && f.aiWait === 0) {
-      this.command('rush', 1);
+      this.command('rush', f.id);
       f.aiWait = 85;
     } else {
-      const side = Math.sin(this.ticks * 0.037) * [0.16, 0.36, 0.51][lv];
-      const approach = d > 2.1 ? 1 : f.aiWait > 21 && d < 1.7 ? -0.7 : d > 1.46 ? 0.72 : 0;
+      const side = Math.sin(this.ticks * 0.037 + (f.id >> 1) * 2.61) * [0.16, 0.36, 0.51][lv];
+      const approach = d > 2.1 ? 1 : f.aiWait > 21 && d < 1.7 ? -0.7 : d > profile.range - 0.3 ? 0.72 : 0;
       x = ax * approach - az * side;
       z = az * approach + ax * side;
       if (r > EDGE - 1.35) {
@@ -223,22 +288,37 @@ export class Duel {
     }
     return [x * [0.61, 0.83, 1][lv], z * [0.61, 0.83, 1][lv]];
   }
-  act(f, o, dx, dz) {
+  act(f, o, dx, dz, guardHeld = false) {
     f.frame++;
     if (f.cooldown) f.cooldown--;
     if (f.flash) f.flash--;
+    if (f.guardFlash) f.guardFlash--;
+    if (f.guardWait) f.guardWait--;
+    else if (f.state !== 'guard') f.guard = min(100, f.guard + 0.66);
     if (f.comboTime && !--f.comboTime) {
       f.combo = 0;
       f.total = 0;
     }
     while (f.buffer.length && f.buffer[0].until < this.ticks) f.buffer.shift();
+    if (f.grounded) {
+      const rise = ease((f.frame - 9) / (f.duration - 9));
+      f.pitch = -Math.PI * 0.5 * (1 - rise);
+      if (f.frame >= f.duration) {
+        f.grounded = false;
+        f.pitch = 0;
+      }
+    }
     if (f.state !== 'free' && f.frame >= f.duration && f.y <= 0.001) enter(f, 'free');
-    if (f.state === 'free') target(f, o);
+    const defend = guardHeld && f.guard > 0 && f.buffer[0]?.key !== 'a';
+    if (f.state === 'guard' && !defend) enter(f, 'free');
+    if (f.state === 'free' && defend) enter(f, 'guard', Infinity);
+    if (f.state === 'guard') f.buffer.length = 0;
+    if (f.state === 'free' || f.state === 'guard') target(f, o);
     const length = max(1, hypot(dx, dz));
     dx /= length;
     dz /= length;
     let cmd = f.buffer[0]?.key;
-    if (cmd && f.state === 'attack' && f.frame >= f.move.wind + 6 && MOVES[f.key + cmd]) {
+    if (cmd && f.state === 'attack' && f.frame >= f.move.wind + 6 && roster[f.style].moves[f.key + cmd]) {
       f.buffer.shift();
       this.attack(f, o, f.key + cmd);
     } else if (cmd && f.state === 'free') {
@@ -254,12 +334,19 @@ export class Duel {
         }
       } else if (cmd !== 'rush' || f.charge >= 100) this.attack(f, o, cmd);
     }
-    let wx = 0,
-      wz = 0;
-    if (f.state === 'free') {
-      wx = dx;
-      wz = dz;
-      slide(f, dx, dz, 0.078);
+    // Ease the first and last steps, but never carry walking velocity into an attack.
+    const free = f.state === 'free';
+    f.walkX += ((free ? dx : 0) - f.walkX) * 0.41;
+    f.walkZ += ((free ? dz : 0) - f.walkZ) * 0.41;
+    f.speed = hypot(f.walkX, f.walkZ);
+    const { pace, moves } = roster[f.style];
+    if (free) {
+      const classic = moves === roster.volt.moves;
+      slide(f, classic ? dx : f.walkX, classic ? dz : f.walkZ, pace);
+      f.stride += f.speed * pace * 4.1;
+    } else if (f.state === 'guard') {
+      slide(f, dx, dz, pace * 0.26);
+      f.stride += hypot(dx, dz) * pace;
     } else if (f.state === 'slip' && f.frame < 13) {
       slide(f, f.slipX, f.slipZ, 0.143 * cos((f.frame / 13) * 1.48));
     } else if (f.state === 'attack') {
@@ -271,10 +358,6 @@ export class Duel {
       }
       if (f.frame === m.wind - 4) this.emit('swing', f.id, m.kind);
     }
-    f.walkX += (wx - f.walkX) * 0.38;
-    f.walkZ += (wz - f.walkZ) * 0.38;
-    f.speed = hypot(f.walkX, f.walkZ);
-    f.stride += f.speed * 0.31;
     f.x += f.vx;
     f.z += f.vz;
     f.vx *= 0.84;
@@ -299,21 +382,81 @@ export class Duel {
       dz = o.z - f.z,
       d = hypot(dx, dz);
     const dodgeWindow = o.state === 'slip' && o.frame <= 9 ? 0.26 : 0;
+    if ((o.grounded && o.frame < 24) || (m.throwTicks && o.y > 0.08)) return null;
     if (d > m.reach + dodgeWindow || dx * sin(f.yaw) + dz * cos(f.yaw) < d * 0.42) return null;
     f.touched = true;
     return { f, o, m, x: dx / (d || 1), z: dz / (d || 1) };
   }
-  hit({ f, o, m, x, z }) {
+  hit({ f, o, m, x, z }, landing = false) {
     if (o.state === 'slip' && o.frame <= 13) {
       if (o.frame <= 9) {
         this.attack(o, f, 'counter');
-        this.freeze = 6;
+        this.freeze = this.size > 1 ? 2 : 6;
         o.charge = min(100, o.charge + 18);
         f.comboTime = f.combo = f.total = 0;
       } else this.emit('evade', o.id);
       return;
     }
+    if (m.throwTicks && !landing) {
+      this.grabs.push({
+        f,
+        o,
+        m,
+        x,
+        z,
+        distance: distance(f, o),
+        heading: atan2(x, z),
+        side: f.team ? -1 : 1,
+        rush: f.key === 'rush',
+      });
+      enter(f, 'throw', m.throwTicks);
+      enter(o, 'thrown', m.throwTicks);
+      for (const fighter of [f, o]) {
+        fighter.buffer.length = 0;
+        fighter.vx = fighter.vy = fighter.vz = fighter.y = fighter.speed = fighter.walkX = fighter.walkZ = 0;
+        fighter.aiPlan = '';
+        fighter.flash = 0;
+      }
+      o.yaw = atan2(-x, -z);
+      this.emit('grip', f.id);
+      return;
+    }
+    // Guard covers the front. A grab beats it and flanking remains useful.
+    if (!landing && o.state === 'guard' && -x * sin(o.yaw) - z * cos(o.yaw) > 0.05) {
+      const perfect = o.frame <= 5;
+      o.guard = max(0, o.guard - (perfect ? 0 : m.power ? 39 : 24));
+      o.guardWait = o.guard ? 54 : 92;
+      if (o.guard > 0) {
+        o.guardFlash = 11;
+        o.charge = min(100, o.charge + (perfect ? 16 : 5));
+        f.combo = f.comboTime = f.total = 0;
+        const force = perfect ? 0 : m.power ? 0.084 : 0.03;
+        o.vx = x * force;
+        o.vz = z * force;
+        if (perfect) {
+          f.vx = -0.085 * x;
+          f.vz = -0.085 * z;
+          enter(f, 'recover', 19);
+          f.buffer.length = 0;
+        }
+        if (o.id === this.active) {
+          const stats = this.totals[o.id];
+          stats.blocks++;
+          if (perfect) stats.perfect++;
+        }
+        this.freeze = max(this.freeze, this.size > 1 ? 1 : perfect ? 5 : 2);
+        this.emit(perfect ? 'perfect' : 'block', o.id, { x, z });
+        return;
+      }
+      this.emit('crack', o.id);
+    }
     const hurt = m.damage;
+    o.lastHit = { id: f.id, manual: f.manual };
+    if (f.manual) {
+      const stats = this.totals[f.id];
+      stats.hits++;
+      stats.damage += min(o.hp, hurt);
+    }
     o.hp = max(0, o.hp - hurt);
     o.flash = 7;
     o.buffer.length = 0;
@@ -321,6 +464,9 @@ export class Duel {
     if (o.key !== 'rush' || m.power) {
       enter(o, 'hit', m.stun);
       o.fallen = m.power;
+      o.grounded = landing;
+      o.pitch = landing ? -Math.PI / 2 : 0;
+
       o.vx = x * m.push * 0.177;
       o.vz = z * m.push * 0.177;
       o.vy = m.lift || max(0, o.vy);
@@ -328,27 +474,64 @@ export class Duel {
     f.combo++;
     f.total += hurt;
     f.comboTime = 37;
-    if (!f.id) this.best = max(this.best, f.combo);
-    f.charge = min(100, f.charge + (m.kind === 'rush' ? 0 : m.damage + 6));
+    if (f.manual) {
+      this.best = max(this.best, f.combo);
+      this.totals[f.id].best = max(this.totals[f.id].best, f.combo);
+    }
+    f.charge = min(100, f.charge + (m === roster[f.style].moves.rush ? 0 : m.damage + 6));
     o.charge = min(100, o.charge + Math.floor(hurt * 0.86));
-    this.freeze = max(this.freeze, m.power ? 6 : 3);
+    this.freeze = max(this.freeze, this.size > 1 ? (m.power ? 2 : 1) : m.power ? 6 : 3);
     this.truce = 0;
-    this.emit('hit', f.id, { kind: m.kind, power: m.power, x, z, damage: hurt, combo: f.combo });
+    this.emit('hit', f.id, { victim: o.id, kind: m.kind, power: m.power, x, z, damage: hurt, combo: f.combo });
+  }
+  // A shared timeline anchors both fighters. Coordinates track the centre of
+  // the hips, so rolling the upper body never drives the head through the floor.
+  advanceThrow(grip) {
+    const { f, o, m, x, z, heading, side, distance: start, rush } = grip;
+    const t = ++f.frame / m.throwTicks;
+    o.frame = f.frame;
+    const turn = ease(t / 0.45),
+      lift = ease((t - 0.16) / 0.53),
+      drop = ease((t - 0.69) / 0.31);
+    const forward = start * (1 - turn) + 0.34 * turn - 0.54 * lift - (rush ? 1.4 : 1.17) * drop;
+    const across = side * 0.39 * sin(Math.PI * ease(t));
+    f.yaw = heading + side * Math.PI * turn;
+    o.x = f.x + x * forward + z * across;
+    o.z = f.z + z * forward - x * across;
+    o.y = (rush ? 0.97 : 0.76) * lift * (1 - drop);
+    o.pitch = Math.PI * (0.43 * turn + 0.52 * lift + 0.55 * drop);
+    if (t < 1) return true;
+    enter(f, 'recover', 18);
+    this.hit({ f, o, m, x: -x, z: -z }, true);
+    o.aiWait = 12;
+    return false;
+  }
+  resolveGrip(one, two) {
+    if (!two) return this.hit(one);
+    for (const { f, x, z } of [one, two]) {
+      enter(f, 'recover', 15);
+      f.buffer.length = 0;
+      f.vx = -x * 0.063;
+      f.vz = -z * 0.063;
+    }
+    this.emit('break', one.f.id);
   }
   finish(winner, cause) {
     this.winner = winner;
     this.cause = cause;
     this.phase = 'end';
+    this.grabs = [];
     this.delay = this.practice ? 60 : 130;
     if (winner >= 0 && !this.practice) this.score[winner]++;
     for (const f of this.fighters) {
-      enter(f, f.id === winner ? 'win' : winner < 0 ? 'free' : 'lose');
+      if (f.ko) continue;
+      enter(f, f.team === winner ? 'win' : winner < 0 ? 'free' : 'lose');
       f.buffer = [];
       f.outside = hypot(f.x, f.z) > EDGE;
     }
     this.emit('end', winner, cause);
   }
-  tick(dx = 0, dz = 0) {
+  tick(dx = 0, dz = 0, guardHeld = false) {
     if (this.phase === 'result') return;
     if (this.freeze > 0) {
       this.freeze--;
@@ -362,9 +545,12 @@ export class Duel {
       }
       return;
     }
-    const [a, b] = this.fighters;
     if (this.phase === 'end') {
       for (const f of this.fighters) {
+        if (f.ko) {
+          this.fall(f);
+          continue;
+        }
         f.frame++;
         f.flash = 0;
         f.speed *= 0.75;
@@ -386,32 +572,98 @@ export class Duel {
       }
       return;
     }
-    const [ex, ez] = this.ai(b, a);
-    this.act(a, b, dx, dz);
-    this.act(b, a, ex, ez);
-    const d = distance(a, b);
-    if (d < 0.83) {
-      const scale = (0.83 - d) / 2;
-      const nx = d ? (b.x - a.x) / d : 1,
-        nz = d ? (b.z - a.z) / d : 0;
-      slide(a, nx, nz, -scale);
-      slide(b, nx, nz, scale);
+    if (this.switchWait) this.switchWait--;
+    const live = this.fighters.filter((f) => !f.ko);
+    for (const f of this.fighters) if (f.ko) this.fall(f);
+    const ready = live.filter((f) => !locked(f));
+    this.grabs = this.grabs.filter((g) => this.advanceThrow(g));
+    // Decide movement from the same snapshot before applying any actor's input.
+    const decisions = ready.map((f) => {
+      const o = this.opponent(f);
+      const manual = f.id === this.active;
+      const [x, z] = manual ? [dx, dz] : this.ai(f, o);
+      return { f, o, x, z, guard: manual ? guardHeld : this.ticks < f.guardUntil };
+    });
+    for (const { f, o, x, z, guard } of decisions) this.act(f, o, x, z, guard);
+    this.separate(ready);
+    const contacts = [];
+    for (const { f, o } of decisions) {
+      if (locked(o)) continue;
+      const c = this.contact(f, o);
+      if (c) contacts.push(c);
     }
-    // Evaluate both contacts before either hit mutates the opponent, so trades are fair.
-    const one = this.contact(a, b),
-      two = this.contact(b, a);
-    if (one) this.hit(one);
-    if (two) this.hit(two);
-    const outA = hypot(a.x, a.z) > EDGE,
-      outB = hypot(b.x, b.z) > EDGE;
-    const lostA = outA || a.hp <= 0,
-      lostB = outB || b.hp <= 0;
-    if (lostA || lostB) this.finish(lostA === lostB ? -1 : lostA ? 1 : 0, outA || outB ? 'RING OUT' : 'K.O.');
-    else if (!this.practice && --this.clock === 0)
-      this.finish(a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1, 'TIME UP');
-    else if (this.practice) {
-      a.charge = 100;
-      if (++this.truce > 115) a.hp = b.hp = 100;
+    // Compute every contact first. Resolve ordinary trades simultaneously,
+    // then allow one grip per free participant.
+    const strikes = contacts.filter((c) => !c.m.throwTicks);
+    for (const c of strikes) this.hit(c);
+    for (const c of contacts) {
+      if (!c.m.throwTicks || c.f.state !== 'attack' || !c.o.hp || locked(c.o) || strikes.some((h) => h.o === c.f))
+        continue;
+      const other = contacts.find((h) => h.f === c.o && h.o === c.f && h.m.throwTicks && h.f.state === 'attack');
+      this.resolveGrip(c, other);
+    }
+    // Keep hit tests on the exact heading. Ease visible turns when a
+    // team-mate crosses the player and a new target is acquired.
+    for (const f of live) {
+      const delta = f.yaw - f.facing;
+      const angle = atan2(sin(delta), cos(delta));
+      const rate = locked(f) ? 1 : f.state === 'attack' ? 0.64 : 0.39;
+      f.facing += angle * rate;
+    }
+    this.settle();
+  }
+  separate(ready) {
+    for (let i = 0; i < ready.length; i++)
+      for (let j = i + 1; j < ready.length; j++) {
+        const a = ready[i],
+          b = ready[j],
+          d = distance(a, b);
+        const gap = a.team === b.team ? 0.77 : 0.83;
+        if (d >= gap || a.grounded || b.grounded) continue;
+        const nx = d ? (b.x - a.x) / d : 1,
+          nz = d ? (b.z - a.z) / d : 0;
+        const amount = (gap - d) / 2;
+        slide(a, nx, nz, -amount);
+        slide(b, nx, nz, amount);
+        for (const f of [a, b]) {
+          const r = hypot(f.x, f.z);
+          if (r > EDGE - 0.08 && f.state !== 'hit' && f.state !== 'guard') {
+            f.x *= (EDGE - 0.08) / r;
+            f.z *= (EDGE - 0.08) / r;
+          }
+        }
+      }
+  }
+  fall(f) {
+    f.frame++;
+    f.speed *= 0.7;
+    f.flash = 0;
+    f.y = max(f.outside ? -8 : 0, f.y + (f.vy -= 0.012));
+  }
+  settle() {
+    const totals = [0, 0];
+    let out = false;
+    for (const f of this.fighters) {
+      if (f.ko) continue;
+      if (!locked(f) && (f.hp <= 0 || hypot(f.x, f.z) > EDGE)) {
+        f.ko = true;
+        f.outside = hypot(f.x, f.z) > EDGE;
+        out ||= f.outside;
+        f.buffer.length = 0;
+        enter(f, 'lose');
+        if (f.lastHit?.manual) this.totals[f.lastHit.id].ko++;
+        this.emit('ko', f.id, f.outside);
+      }
+      if (!f.ko) totals[f.team] += f.hp;
+    }
+    const winner = totals[0] === totals[1] ? -1 : totals[0] > totals[1] ? 0 : 1;
+    if (!totals[0] || !totals[1]) return this.finish(winner, out ? 'RING OUT' : 'K.O.');
+    if (this.player.ko) this.switchPlayer(true);
+    if (this.grapple) return;
+    if (!this.practice && --this.clock === 0) return this.finish(winner, 'TIME UP');
+    if (this.practice) {
+      this.player.charge = 100;
+      if (++this.truce > 115) for (const f of this.fighters) f.hp = 100;
     }
   }
 }

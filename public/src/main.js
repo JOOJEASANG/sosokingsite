@@ -1,3 +1,6 @@
+import { restoreHistory, recordMatch, displayHistory, summarize, modes } from './records.js';
+import { roster, standardPair, resizeTeam, validPair, notation } from './roster.js';
+import { makePicker, showPair, instructions } from './selection.js';
 import { Duel, LEVELS, HZ, DODGE_COOLDOWN } from './combat.js';
 import { RingView } from './view.js';
 import { Sound } from './sound.js';
@@ -20,6 +23,10 @@ const sides = all('.side'),
     energy: -1,
   }));
 const record = { wins: 0, losses: 0, streak: 0, current: 0, level: 1, audio: true };
+let pair = standardPair.slice();
+let demonstration = null,
+  log = restoreHistory(),
+  storageOK = true;
 const storeName = 'rushdown.v1';
 try {
   const prev = JSON.parse(localStorage.getItem(storeName) || '{}');
@@ -27,11 +34,16 @@ try {
     if (Number.isSafeInteger(prev[k]) && prev[k] >= 0 && k !== 'audio') record[k] = prev[k];
   if (record.level > 2) record.level = 1;
   record.audio = prev.audio !== false;
+  if (validPair(prev.pair)) pair = prev.pair;
+  log = restoreHistory(prev.log, record);
 } catch {}
 function save() {
   try {
-    localStorage.setItem(storeName, JSON.stringify(record));
-  } catch {}
+    localStorage.setItem(storeName, JSON.stringify({ ...record, pair, log }));
+    storageOK = true;
+  } catch {
+    storageOK = false;
+  }
   for (const k of ['wins', 'losses', 'streak']) $('#' + k).textContent = record[k];
 }
 const sound = new Sound(record.audio);
@@ -130,6 +142,41 @@ for (let i = 0; i < 26; i++) {
 }
 setLevel(record.level);
 refreshSound();
+showPair(pair);
+const pick = makePicker(
+  () => {
+    sound.open();
+    sound.play('ui');
+  },
+  (next) => {
+    pair = next;
+    showPair(pair);
+    save();
+    if (game?.practice) play(true);
+    else if (game) exit();
+  },
+);
+$('#select').onclick = $('#swap').onclick = () => pick(pair);
+all('[data-size]').forEach(
+  (b) =>
+    (b.onclick = () => {
+      const n = Number(b.dataset.size);
+      pair = resizeTeam(pair, n);
+      showPair(pair);
+      save();
+      sound.open();
+      sound.play('ui');
+      b.blur();
+    }),
+);
+$('#openRecord').onclick = () => displayHistory(log, record, storageOK);
+$('#closeRecord').onclick = () => $('#history').close();
+$('#history').onclick = (e) => {
+  if (e.target === $('#history')) $('#history').close();
+};
+$('#change').onclick = () => {
+  if (game && !page) game.switchPlayer();
+};
 function message(text = '', sub = '') {
   if (announcement === text + '|' + sub) return;
   announcement = text + '|' + sub;
@@ -144,6 +191,7 @@ function message(text = '', sub = '') {
 }
 function effect(e, id, data) {
   if (e === 'reset') {
+    demonstration = null;
     moves.length = 0;
     goFrames = 0;
     expire.fill(0);
@@ -158,18 +206,27 @@ function effect(e, id, data) {
     return;
   }
   if (e === 'low') {
-    if (id === 0) note('RUSH 게이지를 가득 채우세요.');
+    if (id === game.active) note('RUSH 게이지를 가득 채우세요.');
     return;
   }
   if (e === 'go') goFrames = 29;
-  if (e === 'hit' && id === 0) {
-    $('#damage').textContent = game.fighters[0].total + ' 피해';
+  if (e === 'hit' && id === game.active) {
+    $('#damage').textContent = game.player.total + ' 피해';
     if (data.combo >= 3) call(id, 'COMBO!');
   }
   if (e === 'rush') call(id, 'RUSH!');
+  if (e === 'grip') call(id, 'GRAB!');
+  if (e === 'break') call(id, 'BREAK!');
   if (e === 'counter') call(id, 'COUNTER!');
   if (e === 'evade') call(id, 'DODGE!');
+  if (e === 'switch') {
+    call(id, 'SWITCH!');
+    $('#change').blur();
+  }
+  if (e === 'crack') call(id, 'BREAK!');
+  if (e === 'ko' && game.size > 1) call(id, data ? 'OUT!' : 'K.O.!');
   if (e === 'result') {
+    recordMatch(log, game);
     if (id === 0) {
       record.wins++;
       record.current++;
@@ -185,8 +242,34 @@ function effect(e, id, data) {
   view.event(e, id, data, game);
 }
 function call(id, str) {
-  callouts[id].textContent = str;
-  expire[id] = game.ticks + 38;
+  if (id % 2 === 0 && id !== game.active && str !== 'K.O.' && str !== 'OUT!') return;
+  callouts[id % 2].textContent = str;
+  expire[id % 2] = game.ticks + 38;
+}
+function initHud() {
+  arena.classList.toggle('grouped', game.size > 1);
+  $('#change').hidden = game.size === 1;
+  for (const [i, s] of stats.entries()) {
+    s.id = -1;
+    s.reserve = [];
+    if (!s.guard) {
+      s.guard = document.createElement('div');
+      s.guard.className = 'guardGauge';
+      s.guard.innerHTML = '<b>GUARD</b><i></i>';
+      s.bench = document.createElement('div');
+      s.bench.className = 'bench';
+      sides[i].append(s.guard, s.bench);
+    }
+    s.bench.replaceChildren();
+    for (let k = 0; k < game.size - 1; k++) {
+      const slot = document.createElement('span');
+      const b = document.createElement('b'),
+        bar = document.createElement('i');
+      slot.append(b, bar);
+      s.bench.append(slot);
+      s.reserve.push({ slot, b, bar });
+    }
+  }
 }
 function ui() {
   const { fighters, ticks, practice, phase, score, clock, round, delay, cause, winner } = game;
@@ -197,8 +280,42 @@ function ui() {
   }
   const r = practice ? '연습' : 'ROUND ' + round;
   if ($('#round').textContent !== r) $('#round').textContent = r;
-  fighters.forEach((f, i) => {
+  if (game.size > 1)
+    $('#change').disabled = game.switchWait > 0 || fighters.filter((f) => f.team === 0 && !f.ko).length <= 1;
+  const enemy = fighters[game.player.focus];
+  const opponent = enemy && !enemy.ko ? enemy : fighters.find((f) => f.team && !f.ko) || fighters[1];
+  [game.player, opponent].forEach((f, i) => {
     const s = stats[i];
+    if (s.id !== f.id) {
+      const p = roster[f.style];
+      s.id = f.id;
+      s.previous = -1;
+      s.energy = -1;
+      sides[i].querySelector('strong').textContent = p.name;
+      sides[i].querySelector('.kr').textContent = p.art;
+      sides[i].querySelector('em').textContent = i ? (game.size > 1 ? 'R' + (1 + (f.id >> 1)) : 'CPU') : '1P';
+      s.hp.parentElement.setAttribute('aria-label', p.name + ' 체력');
+      if (!i) instructions(f.style);
+    }
+    const guard = Math.ceil(f.guard);
+    if (guard !== s.shield) {
+      s.shield = guard;
+      s.guard.style.setProperty('--guard', guard + '%');
+      s.guard.classList.toggle('danger', guard < 35);
+    }
+    if (game.size > 1) {
+      const rest = fighters.filter((o) => o.team === i && o.id !== f.id);
+      s.reserve.forEach(({ slot, b, bar }, j) => {
+        const mate = rest[j];
+        const name = (i ? 'R' : 'B') + (1 + (mate.id >> 1)) + ' ' + (mate.ko ? 'OUT' : roster[mate.style].name);
+        if (name !== b.textContent) b.textContent = name;
+        const hp = mate.ko ? 0 : mate.hp;
+        if (slot.dataset.hp !== String(hp)) {
+          slot.dataset.hp = hp;
+          bar.style.transform = 'scaleX(' + hp / 100 + ')';
+        }
+      });
+    }
     if (i === 0 && f.cooldown !== s.cooldown) {
       for (const btn of dodgeIcons) {
         btn.classList.toggle('cooldown', f.cooldown > 0);
@@ -228,7 +345,10 @@ function ui() {
     if (combos[i].textContent !== text) combos[i].textContent = text;
   });
   if (phase === 'intro')
-    message(delay > 34 ? 'ROUND ' + round : 'READY', delay > 34 ? '서울 루프탑  /  ' + LEVELS[record.level] : '');
+    message(
+      delay > 34 ? 'ROUND ' + round : 'READY',
+      delay > 34 ? modes[game.size - 1] + '  ·  서울 루프탑  /  ' + LEVELS[record.level] : '',
+    );
   else if (phase === 'end') message(cause, winner < 0 ? '무승부' : winner === 0 ? '라운드 승리' : '라운드 패배');
   else if (goFrames > 0 && phase === 'fight') message('FIGHT!');
   else message();
@@ -236,6 +356,8 @@ function ui() {
 function keyLabel(code) {
   return {
     KeyA: 'A',
+    KeyW: 'W',
+    KeyQ: 'Q',
     KeyS: 'S',
     KeyD: 'D',
     Space: 'SPACE',
@@ -274,7 +396,9 @@ function play(practice) {
   $('#dummy b').textContent = '대기';
   $('#notice').hidden = true;
   view.resize();
-  game = new Duel({ practice, level: record.level, emit: effect });
+  view.setPair(practice ? pair.slice(0, 2) : pair);
+  game = new Duel({ practice, pair, level: record.level, emit: effect });
+  initHud();
   ui();
   view.draw(game, 0);
   resumeClock();
@@ -289,21 +413,38 @@ function loop(now) {
   if (page || !game) return;
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.11));
   last = now;
-  elapsed += dt;
+  const slowFinish = game.phase === 'end' && game.delay > 115 && game.cause !== 'TIME UP';
+  elapsed += dt * (demonstration ? 0.67 : slowFinish ? 0.63 : 1);
   const x = Number(buttons.has('ArrowRight')) - Number(buttons.has('ArrowLeft')) + stick.x;
   const z = Number(buttons.has('ArrowDown')) - Number(buttons.has('ArrowUp')) + stick.z;
   while (elapsed >= 1 / HZ && !page) {
     if (goFrames) goFrames--;
-    game.tick(x, z);
+    view.motion.capture(game);
+    if (demonstration) {
+      const progress = game.ticks - demonstration.start;
+      if (demonstration.queue.length && progress >= demonstration.next) {
+        command(demonstration.queue.shift(), true);
+        demonstration.next += 10;
+      }
+      game.tick();
+      if (
+        progress > 10 &&
+        !game.grapple &&
+        !demonstration?.queue.length &&
+        game.fighters.every((f) => f.state === 'free')
+      )
+        demonstration = null;
+    } else game.tick(x, z, buttons.has('KeyW') || buttons.has('guard'));
     elapsed -= 1 / HZ;
     if (game.phase === 'fight' && !game.practice) sound.beat(game.ticks);
   }
   ui();
-  view.draw(game, dt);
+  view.draw(game, dt, elapsed * HZ);
   if (!page) frame = requestAnimationFrame(loop);
 }
-function command(c) {
+function command(c, auto = false) {
   if (!game || page || game.phase !== 'fight') return;
+  if (demonstration && !auto) trainingReset();
   game.command(c);
   if (game.practice) {
     if (game.ticks - (moves.at(-1)?.t ?? 0) > 45) moves.length = 0;
@@ -322,11 +463,32 @@ function dummy() {
   if (!game?.practice || page) return;
   trainingReset();
   game.dummy = !game.dummy;
-  $('#dummy b').textContent = game.dummy ? '발차기' : '대기';
+  $('#dummy b').textContent = game.dummy ? '공격' : '대기';
+}
+function showMoves() {
+  if (!game?.practice || page) return;
+  const c = roster[pair[0]];
+  const buttons = [...c.combos, ['rush', c.special]].map(([seq, name]) => {
+    const b = document.createElement('button');
+    const label = document.createElement('b');
+    label.textContent = seq === 'rush' ? 'RUSH' : notation(seq);
+    b.append(label, name);
+    b.onclick = () => {
+      back();
+      trainingReset();
+      game.dummy = false;
+      $('#dummy b').textContent = '대기';
+      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6 };
+    };
+    return b;
+  });
+  $('#examples').replaceChildren(...buttons);
+  openDialog('demo');
 }
 function exit() {
   cancelAnimationFrame(frame);
   game = null;
+  showPair(pair);
   clear();
   page = returnPage = '';
   dialog.close();
@@ -340,29 +502,50 @@ function openDialog(kind) {
   if (kind === 'help') returnPage = page;
   page = kind;
   dialog.dataset.page = page;
-  const help = page === 'help',
+  const demo = page === 'demo',
+    help = page === 'help',
     pause = page === 'pause',
     result = page === 'result';
-  $('#heading').textContent = help
-    ? '조작법'
-    : pause
-      ? '일시 정지'
-      : game.winner === 0
-        ? '최종 승리'
-        : '최종 패배';
-  $('#detail').textContent = help
-    ? ''
-    : pause
-      ? game.practice
-        ? '연습 모드'
-        : '대전 모드  ·  ' + LEVELS[record.level] + '  ·  ' + game.round + '라운드'
-      : '볼트  ' + game.score[0] + '  :  ' + game.score[1] + '  레이즈　·　최고 연속 ' + game.best + '타';
+  $('#heading').textContent = demo
+    ? '기술 시범'
+    : help
+      ? '조작법'
+      : pause
+        ? '일시 정지'
+        : game.winner === 0
+          ? '최종 승리'
+          : '최종 패배';
+  $('#detail').textContent = demo
+    ? roster[pair[0]].name + ' · 기술을 고르면 처음 위치에서 느리게 보여 드립니다.'
+    : help
+      ? ''
+      : pause
+        ? game.practice
+          ? '연습 모드'
+          : '대전 모드  ·  ' + LEVELS[record.level] + '  ·  ' + game.round + '라운드'
+        : 'BLUE  ' + game.score[0] + '  :  ' + game.score[1] + '  RED　·　' + modes[game.size - 1] + ' 대전';
+  $('#resultStats').hidden = !result;
+  if (result) {
+    const total = summarize(game);
+    $('#resultStats').textContent =
+      '내 기록　' +
+      total.ko +
+      ' KO · ' +
+      total.damage +
+      ' 피해 · 막기 ' +
+      total.blocks +
+      '회 · 최고 ' +
+      total.best +
+      '타';
+  }
   $('#help').hidden = !help;
   $('#pauseTools').hidden = !pause;
   $('#close').hidden = result;
   $('#again').hidden = !pause;
-  $('#home').hidden = help;
-  $('#primary').textContent = help ? '확인' : pause ? '계속하기' : '다시 대전';
+  $('#home').hidden = help || demo;
+  $('#examples').hidden = !demo;
+  $('#swap').hidden = !(result || (pause && game.practice));
+  $('#primary').textContent = demo ? '연습 계속하기' : help ? '확인' : pause ? '계속하기' : '다시 대전';
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   $('#primary').focus({ preventScroll: true });
@@ -394,6 +577,7 @@ $('#primary').onclick = () => (page === 'result' ? play(false) : back());
 $('#again').onclick = () => play(game.practice);
 $('#reset').onclick = trainingReset;
 $('#dummy').onclick = dummy;
+$('#demo').onclick = showMoves;
 dialog.oncancel = (e) => {
   e.preventDefault();
   back();
@@ -403,7 +587,7 @@ dialog.onclick = (e) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey) return;
+  if (e.metaKey || e.altKey || e.ctrlKey || $('#picker').open || $('#history').open) return;
   const code = e.code;
   if (code === 'KeyM' || code === 'KeyF') {
     if (!e.repeat) code === 'KeyM' ? audio() : fullscreen();
@@ -416,6 +600,7 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       play(false);
     }
+    if (code === 'KeyC') pick(pair);
     if (code === 'KeyP') play(true);
     if (code === 'KeyH') openDialog('help');
     if (code === 'ArrowLeft') setLevel((record.level + 2) % 3);
@@ -429,9 +614,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (code === 'KeyR' && !e.repeat) trainingReset();
   if (code === 'KeyT' && !e.repeat) dummy();
-  if (code.startsWith('Arrow') || actionKeys[code]) {
+  if (code === 'KeyV' && !e.repeat) showMoves();
+  if (code === 'KeyQ' && !e.repeat) game.switchPlayer();
+  if (code.startsWith('Arrow') || actionKeys[code] || code === 'KeyW') {
     e.preventDefault();
     if (e.repeat) return;
+    if (demonstration && code === 'KeyW') trainingReset();
     buttons.add(code);
     markKey(code, true);
     if (actionKeys[code]) command(actionKeys[code]);
@@ -458,9 +646,18 @@ for (const b of all('#touch button')) {
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
     b.classList.add('pressed');
-    command(b.dataset.move);
+    if (b.dataset.move === 'guard') {
+      if (demonstration) trainingReset();
+      buttons.add('guard');
+    } else command(b.dataset.move);
   };
-  b.onlostpointercapture = b.onpointercancel = b.onpointerup = () => b.classList.remove('pressed');
+  b.onlostpointercapture =
+    b.onpointercancel =
+    b.onpointerup =
+      () => {
+        b.classList.remove('pressed');
+        if (b.dataset.move === 'guard') buttons.delete('guard');
+      };
 }
 function drag(e) {
   if (e.pointerId !== stick.pointer) return;

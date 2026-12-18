@@ -63,6 +63,17 @@ export class Sound {
     }
     if (event === 'swing') t(1100, 120, 0.15, 0.36, 'noise');
     if (event === 'slip' || event === 'evade') t(1850, 420, 0.24, 0.32, 'noise');
+    if (event === 'grip' || event === 'break') {
+      t(550, 130, 0.18, 0.49, 'noise');
+      t(230, 80, 0.19, 0.35, 'triangle');
+    }
+    if (event === 'block' || event === 'perfect' || event === 'crack') {
+      t(2180, 420, 0.245, 0.56, 'noise');
+      t(682, 189, 0.2, 0.33, 'triangle');
+      if (event === 'perfect') t(1240, 2060, 0.28, 0.23, 'sine', 0.035);
+      if (event === 'crack') t(430, 48, 0.35, 0.5, 'sawtooth');
+    }
+    if (event === 'switch') t(630, 900, 0.18, 0.22, 'triangle');
     if (event === 'hit') {
       t(184, 36, big ? 0.36 : 0.23, 0.9);
       t(big ? 2100 : 3300, 190, big ? 0.39 : 0.21, 0.8, 'noise');
