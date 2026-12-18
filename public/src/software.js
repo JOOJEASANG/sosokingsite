@@ -1,7 +1,6 @@
 // Fallback when WebGL2 is unavailable. All actors share a single depth buffer.
 // Reuse the pixels and depth storage, even when all six fighters overlap.
 import * as T from '../vendor/three.module.min.js';
-import { EDGE } from './combat.js';
 
 const pv = new T.Matrix4(),
   matrix = new T.Matrix4(),
@@ -127,7 +126,7 @@ function outline({ width: w, height: h, depth, pixels }) {
       }
     }
 }
-export function software(canvas, texture, rigs, cam, fighters) {
+export function software(canvas, texture, rigs, cam, fighters, EDGE) {
   const ctx = canvas.getContext('2d');
   const buf = prepare(canvas, texture);
   const { width, height, image, pixels, ground, depth } = buf;

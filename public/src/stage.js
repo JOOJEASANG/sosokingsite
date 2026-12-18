@@ -1,8 +1,9 @@
 // Hand-drawn runway markings, weathered tiles and safety lights on the rooftop.
 import * as T from '../vendor/three.module.min.js';
-import { EDGE } from './combat.js';
+import { paintDeck } from './decks.js';
 const PI = Math.PI;
-export function runway() {
+export function runway(venue) {
+  if (venue.id !== 'seoul') return paintDeck(venue);
   const map = document.createElement('canvas');
   map.width = map.height = 2048;
   const g = map.getContext('2d');
@@ -150,14 +151,15 @@ export function runway() {
   }
   return map;
 }
-export function rooftop(scene, canvas) {
+export function platform(scene, canvas, venue) {
+  const EDGE = venue.edge;
   const object = (g, m, x, y, z) => {
     const o = new T.Mesh(g, m);
     o.position.set(x, y, z);
     scene.add(o);
     return o;
   };
-  const dark = new T.MeshBasicMaterial({ color: 0x0d162a });
+  const dark = new T.MeshBasicMaterial({ color: venue.base });
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
@@ -166,25 +168,25 @@ export function rooftop(scene, canvas) {
   object(new T.CylinderGeometry(EDGE, EDGE - 0.09, 0.57, 96), dark, 0, -0.295, 0);
   object(
     new T.CylinderGeometry(EDGE - 0.006, EDGE - 0.017, 0.056, 96),
-    new T.MeshBasicMaterial({ color: 0x43c8ff }),
+    new T.MeshBasicMaterial({ color: venue.rim }),
     0,
     -0.121,
     0,
   );
-  const m = new T.MeshBasicMaterial({ color: 0x172844 });
+  const m = new T.MeshBasicMaterial({ color: venue.id === 'seoul' ? 0x172844 : venue.base });
   object(new T.CylinderGeometry(EDGE - 0.33, EDGE - 0.53, 9, 48), m, 0, -5, 0);
   const unit = new T.BoxGeometry(1, 1, 1);
   for (let i = 0; i < 28; i++) {
     const a = (i * PI) / 14;
-    const col = new T.MeshBasicMaterial({ color: i % 4 == 0 ? 0xff4f56 : 0x4098ff });
+    const col = new T.MeshBasicMaterial({ color: i % 4 === 0 ? (venue.wall ? 0xc63827 : 0xff6134) : venue.rim });
     const h = i % 3 ? 0.54 : 1.93;
-    const x = Math.cos(a) * 5.562,
-      z = Math.sin(a) * 5.562;
+    const x = Math.cos(a) * (EDGE + 0.16),
+      z = Math.sin(a) * (EDGE + 0.16);
     if (z < 0.3) {
       object(unit, dark, x, -0.39, z).scale.set(0.184, 0.67, 0.184);
       object(unit, col, x, -0.019, z).scale.set(0.152, 0.088, 0.152);
     }
-    if (z < 0.3 && Math.abs(x) > 3.15) {
+    if (venue.id === 'seoul' && z < 0.3 && Math.abs(x) > 3.15) {
       const px = x * 1.87,
         pz = z * 1.43;
       object(unit, m, px, -3, pz).scale.set(1.68, 5.6, 1.4);

@@ -345,7 +345,7 @@ export class FighterRig {
     const kick = kicks.has(kind),
       knee = kind === 'knee' || kind === 'flying';
     const elbow = kind === 'elbow' || kind === 'slash',
-      both = kind === 'grip' || kind === 'shove';
+      both = kind === 'grip' || kind === 'shove' || kind === 'scoop';
     const active = (rear.has(kind) ? -1 : 1) * mirror;
     const block = state === 'guard' ? 1 : 0;
     const throwing = state === 'throw',
@@ -356,6 +356,11 @@ export class FighterRig {
     const ext = fire * ret,
       pull = move ? smooth(wind / 0.55) * (1 - fire) : 0;
     const hurt = state === 'hit' && !f.grounded ? (1 - smooth(edge)) * (f.fallen ? 1 : 0.63) : 0;
+    const airborne = state === 'hit' && !f.grounded ? smooth(f.y / 0.95) : 0;
+    const folded = f.impact === 'knee' || f.impact === 'body' || f.impact === 'front';
+    const recoil = hurt * (folded ? -0.63 : 1);
+    const dash = state === 'dash' ? sin(PI * edge) : 0;
+    const drive = dash * (f.dashX * sin(f.facing) + f.dashZ * cos(f.facing) || 0);
     const slip = state === 'slip' ? sin(PI * edge) : 0;
     const lose = state === 'lose' && !f.grounded ? smooth(frame / 25) : 0;
     const win = state === 'win' ? smooth(frame / 42) : 0;
@@ -363,11 +368,11 @@ export class FighterRig {
       drop = throwing ? smooth((edge - 0.48) / 0.46) : 0;
     const carry = victim ? smooth(edge / 0.38) : 0;
     const down = f.grounded ? -sin(f.pitch) : victim ? smooth((edge - 0.72) / 0.28) : lose;
-    const roll = f.pitch - (lose * PI) / 2;
+    const roll = f.pitch - (lose * PI) / 2 - airborne * 0.97;
     const bop = f.speed * abs(step);
     const jump =
       kind === 'flying' || (rush && kind === 'spin') ? 0.28 * (move ? smooth((wind - 0.28) / 0.67) : 0) * ret : 0;
-    const upper = kind === 'uppercut',
+    const upper = kind === 'uppercut' || kind === 'scoop',
       curved = kind === 'hook' || elbow;
     const spin = kind === 'spin' ? -mirror * TAU * smooth(wind) : 0;
     // Blend at the hips and IK targets, then solve. Blending individual
@@ -396,7 +401,8 @@ export class FighterRig {
       block * 0.155 +
       0.023 * pulse +
       0.064 * bop -
-      0.52 * hurt +
+      0.52 * recoil +
+      0.29 * drive +
       (kick ? -0.51 : knee ? -0.21 : kind === 'body' ? 0.47 : 0.25) * ext -
       0.19 * win +
       0.49 * slip +
@@ -410,6 +416,7 @@ export class FighterRig {
       0.047 * bop -
       (upper ? 0.204 : 0.124) * pull -
       0.16 * slip -
+      0.145 * dash -
       0.1 * hurt +
       (upper ? 0.112 : 0.044) * ext +
       0.068 * win -
@@ -445,7 +452,9 @@ export class FighterRig {
       'body',
       point(
         lean * (1 - down) * (1 - carry),
-        yaw * (1 - down) * (1 - carry),
+        (yaw + (f.impact === 'hook' || f.impact === 'round' ? 0.55 : 0.15) * hurt * mirror) *
+          (1 - down) *
+          (1 - carry),
         (-active * 0.158 * ext + (slip * 0.35 + hurt * 0.19) * mirror) * (1 - down),
       ),
     );
@@ -455,7 +464,7 @@ export class FighterRig {
     const torso = (x, y, z) => point(x, y, z).applyQuaternion(jacket.quaternion).add(hips);
     head.position.copy(torso(0, 0.871, 0.047));
     head.rotation.set(
-      0.088 + body.x * 0.44 + 0.026 * pulse - win * 0.37 - hurt * 0.41 + 0.29 * carry,
+      0.088 + body.x * 0.44 + 0.026 * pulse - win * 0.37 - recoil * 0.41 + 0.29 * carry,
       body.y * 0.29,
       body.z * 0.48,
       'YXZ',
@@ -507,6 +516,7 @@ export class FighterRig {
         foot.y += jump * 0.66;
       }
       foot.y += hurt * (lead ? 0.242 : 0.099);
+      foot.lerp(point(s * 0.29, lead ? 0.58 : 0.28, lead ? 0.67 : 0.28), airborne);
       foot.lerp(point(s * 0.23, 0.26, lead ? -0.257 : 0.251), carry * (1 - down));
       foot.lerp(point(s * 0.221, 0.013, lead ? 0.043 : -0.029), down);
       blend('foot' + s, foot);
@@ -522,8 +532,8 @@ export class FighterRig {
       );
       let pole = point(s * 0.49, -1, -0.43);
       if (both) {
-        hand.lerp(point(s * 0.34, hips.y + 0.39, 0.239), pull);
-        hand.lerp(point(s * 0.175, lead ? 1.57 : 1.34, 1.08), ext);
+        hand.lerp(point(s * 0.34, hips.y + (upper ? 0.08 : 0.39), 0.239), pull);
+        hand.lerp(point(s * 0.175, upper ? 1.87 : lead ? 1.57 : 1.34, upper ? 0.88 : 1.08), ext);
       } else if (using && !(kick || knee)) {
         hand.lerp(point(s * (curved ? 0.604 : 0.378), hips.y + (upper ? 0.11 : 0.446), 0.187), pull);
         const arc = sin(PI * fire) * ret;
@@ -554,6 +564,8 @@ export class FighterRig {
       }
       hand.lerp(point(s * 0.421, 1.68, 0.35), carry);
       hand.lerp(point(s * 0.544, hips.y + 0.499, -0.132), hurt);
+      hand.lerp(point(s * 0.58, hips.y + 0.856, 0.32), airborne);
+      hand.lerp(point(s * 0.19, hips.y + 0.72, lead ? 0.63 : 0.32), dash);
       hand.lerp(point(s * 0.205, hips.y + 0.581, 0.46), slip);
       hand.lerp(lead ? point(s * 0.394, 2.431, 0.207) : point(s * 0.4, 0.958, 0.206), win);
       hand.lerp(point(s * 0.687, 1.27, 0.071), down);

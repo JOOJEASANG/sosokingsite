@@ -172,8 +172,18 @@ function face(base, material, c) {
     }
     for (const s of [-1, 1]) {
       const ribbon = tkd ? accent : scarlet;
-      tail.box(ribbon, s * 0.072, -0.051, -0.174, 0.053, 0.037, 0.339, -0.37, s * 0.31);
-      tail.box(ribbon, s * 0.131, -0.224, -0.438, 0.047, 0.024, 0.33, -0.785, s * 0.06);
+      // Both streamers share the knot and a continuous tapered centreline.
+      tail.shell(
+        ribbon,
+        [
+          [-0.37 + s * 0.045, 0.009, 0.013, -0.553, s * 0.188],
+          [-0.258, 0.029, 0.021, -0.47, s * 0.167],
+          [-0.119, 0.034, 0.035, -0.312, s * 0.142],
+          [-0.045, 0.036, 0.044, -0.158, s * 0.11],
+          [0.008, 0.033, 0.049, -0.041, s * 0.048],
+        ],
+        6,
+      );
     }
     tail.seal(material);
   }
@@ -329,7 +339,7 @@ function limbs(base, material, c, s) {
       [0.392, 0.147, 0.142],
       [0.531, 0.121, 0.129],
     ]);
-    if (tkd) thigh.box(accent, s * 0.149, 0.243, 0, 0.018, 0.299, 0.026);
+    if (tkd) thigh.box(accent, s * 0.159, 0.243, 0, 0.018, 0.299, 0.032);
   } else {
     const hem = box ? 0.369 : 0.245;
     thigh.shell(cloth, [

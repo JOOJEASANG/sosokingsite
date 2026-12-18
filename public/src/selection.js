@@ -43,7 +43,7 @@ export function instructions(id) {
   $('#finishMove').textContent = player.special;
   $('#advice').textContent = player.tip;
   $('.combos').replaceChildren(
-    ...player.combos.map(([key, name]) => {
+    ...[...player.combos, ['epk', player.airName]].map(([key, name]) => {
       const p = document.createElement('p');
       p.append(keyStrip(key), name);
       return p;

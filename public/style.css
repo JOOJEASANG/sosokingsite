@@ -541,7 +541,7 @@ footer {
   left: -5%;
   width: 110%;
   height: 82%;
-  background: url(assets/seoul.webp) center top / 100% 100% no-repeat;
+  background: center top / 100% 100% no-repeat;
 }
 #arena canvas {
   width: 100%;
@@ -2387,5 +2387,446 @@ h3 {
   }
   #arena .combo {
     top: 37%;
+  }
+}
+
+/* Stage selection */
+#chooseVenue {
+  display: flex;
+  position: relative;
+  justify-content: flex-start;
+  gap: 0.75em;
+  width: 100%;
+  height: clamp(42px, 6.4vh, 78px);
+  margin: 0 0 clamp(6px, 1.3vh, 17px);
+  padding: 0 2% 0 3.2%;
+  border: 1px solid #a6b8d397;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, #060c1a 2%, #091322c7 40%, #030c2245 65%, #060c1bcd 98%),
+    var(--scene) center 36% / cover;
+  font-size: clamp(14px, 1.27vw, 23px);
+  text-shadow: 0 2px 3px black;
+  box-shadow: 0 2px 9px #03081960;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#chooseVenue:hover {
+  border-color: var(--yellow);
+}
+#chooseVenue .location {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  color: #e8effe;
+  font-size: 0.86em;
+}
+#chooseVenue .location svg {
+  color: var(--accent);
+  width: 1.25em;
+}
+#chooseVenue > svg {
+  color: var(--yellow);
+  width: 1em;
+  stroke-width: 2.7;
+}
+#venueName {
+  font-size: 1.08em;
+  letter-spacing: -0.025em;
+}
+#venueTag {
+  margin-left: auto;
+  font-size: 0.79em;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  background: #050d21cb;
+  border-radius: 4px;
+  padding: 0.28em 0.52em;
+}
+#venues {
+  width: min(985px, 95vw);
+  background: linear-gradient(130deg, #182747, #070d1c 90%);
+}
+#venues .panel {
+  padding: clamp(13px, 2.7vw, 31px);
+}
+#closeVenues {
+  height: 38px;
+  width: 38px;
+  border: none;
+  background: none;
+}
+#venueCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 1.3vw, 18px);
+  margin: clamp(12px, 2.4vh, 28px) 0;
+}
+#venueCards button {
+  display: flex;
+  position: relative;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 0;
+  background: #111c33;
+  border-radius: 6px;
+  text-align: left;
+  border: 2px solid #3e4b67;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+#venueCards button:hover {
+  border-color: var(--accent);
+}
+#venueCards button[aria-pressed='true'] {
+  border-color: var(--yellow);
+  background: #233453;
+  box-shadow:
+    0 0 0 1px #ffdb2540,
+    0 4px 20px #0005;
+}
+#venueCards button[aria-pressed='true']:after {
+  content: '✓';
+  font: bold 19px/1.44 Arial;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: var(--yellow);
+  width: 27px;
+  height: 27px;
+  text-align: center;
+  border-radius: 50%;
+  color: #050c1b;
+}
+.postcard {
+  position: relative;
+  display: block;
+  height: clamp(145px, 25vh, 270px);
+  background: var(--scene) center 32% / cover;
+}
+.postcard em {
+  position: absolute;
+  top: 9px;
+  left: 8px;
+  letter-spacing: 0.06em;
+  font: var(--score);
+  font-size: 17px;
+  background: #090f22e0;
+  border-left: 3px solid var(--accent);
+  padding: 4px 9px;
+}
+.place {
+  padding: clamp(10px, 1.15vw, 18px);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.place b {
+  font-size: clamp(16px, 1.66vw, 25px);
+  letter-spacing: -0.03em;
+}
+.place strong {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: clamp(12px, 1vw, 15px);
+}
+.place small {
+  color: #cdd9f0;
+  line-height: 1.6;
+  font-size: clamp(13px, 1.14vw, 16px);
+  word-break: keep-all;
+  width: 100%;
+}
+#confirmVenue {
+  height: clamp(44px, 6.4vh, 74px);
+  font-size: clamp(17px, 2.2vh, 24px);
+}
+#sky[data-stage='port'] {
+  height: 106%;
+}
+#sky[data-stage='dojo'] {
+  height: 102%;
+}
+#history #venueStats th {
+  white-space: nowrap;
+}
+#history #recent li {
+  gap: 4px;
+  white-space: normal;
+}
+#recent li span:first-of-type {
+  flex: 1;
+}
+#recent li span:last-of-type {
+  white-space: nowrap;
+}
+#swapVenue,
+.dialogActions button:not(.mainBtn) {
+  white-space: nowrap;
+}
+#overlay[data-page='pause'] .dialogActions:has(#swapVenue:not([hidden])) button:not(.mainBtn) {
+  flex: 1 0 40%;
+}
+@media (orientation: landscape) and (min-height: 681px) {
+  .hero h1 {
+    width: min(80%, 48vh);
+    margin: 0 0 1.25vh 1vw;
+  }
+  .hero .playbox {
+    width: max(83%, min(440px, 100%));
+  }
+  .hero #select {
+    height: clamp(52px, 7.8vh, 88px);
+    margin-bottom: 1vh;
+  }
+  .hero .levels {
+    height: clamp(36px, 5.2vh, 60px);
+  }
+  .hero .mainBtn {
+    height: clamp(55px, 7.9vh, 96px);
+  }
+  .hero .subs button {
+    height: clamp(40px, 5.9vh, 68px);
+  }
+}
+@media (orientation: portrait) {
+  #chooseVenue {
+    height: clamp(39px, 5.65vh, 65px);
+  }
+  #select {
+    margin-bottom: 1vh;
+  }
+  .hero h1 {
+    width: 73%;
+  }
+  #sky[data-stage='port'],
+  #sky[data-stage='dojo'] {
+    height: 98%;
+    background-size: auto 78%;
+    background-position: 38% 0;
+    background-repeat: no-repeat;
+  }
+  #sky[data-stage='port'] {
+    background-position: 73% 0;
+    background-color: #03252a;
+  }
+  #sky[data-stage='dojo'] {
+    background-color: #26141f;
+  }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  .hero h1 {
+    width: 63%;
+  }
+  #chooseVenue {
+    font-size: 13px;
+    gap: 0.5em;
+    margin-bottom: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 680px) {
+  #chooseVenue {
+    position: absolute;
+    margin: 0;
+    bottom: 0;
+    left: calc(91vw - min(39vw, 390px));
+    width: min(39vw, 390px);
+    height: clamp(39px, 10vh, 60px);
+    font-size: clamp(12px, 1.9vw, 17px);
+    gap: 0.55em;
+  }
+  #chooseVenue .location {
+    font-size: 0;
+  }
+  #chooseVenue .location svg {
+    width: 17px;
+    height: 17px;
+  }
+  #venues .panel {
+    padding: 10px 15px;
+  }
+  #venues h2 {
+    font-size: 22px;
+  }
+  #venueCards {
+    margin: 8px 0 11px;
+  }
+  .postcard {
+    height: clamp(74px, 29vh, 170px);
+  }
+  .postcard em {
+    font-size: 13px;
+    top: 5px;
+    left: 5px;
+  }
+  .place {
+    padding: 8px;
+    gap: 4px;
+  }
+  .place b {
+    font-size: clamp(14px, 2.4vw, 19px);
+  }
+  .place small {
+    font-size: clamp(11px, 1.6vw, 14px);
+    line-height: 1.38;
+    word-break: normal;
+  }
+  .place strong {
+    font-size: 11px;
+  }
+  #confirmVenue {
+    height: 39px;
+    font-size: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 355px) {
+  #venueCards {
+    margin: 4px 0 8px;
+  }
+  #venueCards .postcard {
+    height: 22vh;
+  }
+  .place {
+    padding: 6px;
+    gap: 3px;
+  }
+  #venues .pickHeading {
+    height: 31px;
+  }
+  #chooseVenue {
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait) and (max-width: 800px) {
+  #venueCards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #venueCards button {
+    flex-direction: row;
+    min-height: min(16dvh, 142px);
+  }
+  .postcard {
+    min-width: 36%;
+    height: auto;
+    background-position: 36% center;
+  }
+  .postcard em {
+    top: auto;
+    bottom: 6px;
+    font-size: 13px;
+  }
+  .place {
+    align-content: center;
+    gap: 5px;
+    padding: 9px;
+  }
+  .place small {
+    font-size: clamp(12px, 3.27vw, 16px);
+    line-height: 1.42;
+  }
+  #venueCards button[aria-pressed='true']:after {
+    right: auto;
+    left: 6px;
+    width: 21px;
+    height: 21px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  #venues .panel {
+    padding: 11px;
+  }
+  .postcard {
+    min-width: 30%;
+  }
+  .place small {
+    font-size: 11px;
+  }
+  .place strong {
+    font-size: 10px;
+  }
+  .place b {
+    font-size: 14px;
+  }
+  .postcard em {
+    left: 0;
+    font-size: 11px;
+  }
+  #venueCards {
+    margin: 8px 0;
+  }
+  #history #recent li {
+    font-size: 11px;
+  }
+}
+@media (any-pointer: coarse), (max-width: 680px), (orientation: landscape) and (max-height: 520px) {
+  #touch [data-move='e'] {
+    right: calc(4vw + var(--d) * 2.4);
+    bottom: calc(1.53 * var(--d));
+    width: calc(0.9 * var(--d));
+    height: calc(0.9 * var(--d));
+    border-color: #ffa869;
+    color: #ffcf99;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  #examples {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #examples button {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    gap: 5px;
+  }
+  #examples button:nth-child(5) {
+    grid-column: 1/-1;
+    flex-direction: row;
+    justify-content: center;
+  }
+  dialog[data-page='demo'] {
+    width: min(500px, 93vw);
+  }
+}
+@media (min-width: 681px) and (max-width: 990px) {
+  .legend {
+    font-size: clamp(10px, 1.37vw, 13px);
+    gap: 0.78vw;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  dialog[data-page='demo'] .panel {
+    padding-block: 8px;
+  }
+  dialog[data-page='demo'] .detail {
+    margin-top: 3px;
+  }
+  dialog[data-page='demo'] .dialogActions {
+    margin-top: 7px;
+  }
+  #examples {
+    gap: 5px;
+    margin-top: 7px;
+  }
+  #examples button {
+    min-height: 37px;
+    padding: 5px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 680px) {
+  .grouped .shout {
+    top: max(26%, 164px);
+    font-size: 18px;
+  }
+  .grouped .combo {
+    top: max(30%, 185px);
+    font-size: 19px;
   }
 }

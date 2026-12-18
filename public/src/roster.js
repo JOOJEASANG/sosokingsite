@@ -183,6 +183,25 @@ export const roster = {
     ],
   },
 };
+// Launch, intercept and finish. The second and third attacks require
+// contact with the same opponent and cannot be used on a blocked launch.
+const airStyles = {
+  seoyun: ['rise', 'round', 'axe', '올려차기 · 찍기'],
+  kangho: ['scoop', 'palm', 'shove', '들어올리기 · 밀치기'],
+  rio: ['uppercut', 'cross', 'hook', '어퍼컷 · 훅'],
+  narin: ['knee', 'elbow', 'flying', '무릎 올리기 · 점프 니킥'],
+  volt: ['rise', 'cross', 'axe', '상승 킥 · 내려차기'],
+  raze: ['uppercut', 'hook', 'rush', '어퍼컷 · 돌진 펀치'],
+};
+for (const [id, [start, mid, end, name]] of Object.entries(airStyles)) {
+  const c = roster[id];
+  c.airName = name;
+  c.air = {
+    e: { ...move(start, 16, 43, id === 'seoyun' ? 1.71 : 1.47, 0.49, 7, 0.32, 31, 0.158, true), launch: true },
+    ep: { ...move(mid, 8, 27, 1.69, 0.42, 5, 0.32, 21, 0.044), air: true },
+    epk: { ...move(end, 12, 41, 1.84, 0.61, 11, 1.64, 28, -0.083, true), air: true },
+  };
+}
 export const lineup = Object.keys(roster);
 export const standardPair = ['seoyun', 'kangho'];
 export function validPair(ids) {
@@ -193,7 +212,7 @@ export function validPair(ids) {
     (ids.length === 2 || new Set(ids).size === ids.length)
   );
 }
-export const notation = (key) => [...key].map((c) => (c === 'p' ? 'S' : 'D')).join(' ');
+export const notation = (key) => [...key].map((c) => (c === 'p' ? 'S' : c === 'e' ? 'E' : 'D')).join(' ');
 
 // Slots alternate Blue, Red. Preserve an existing order when resizing,
 // automatically resolving a mirror match if the player starts a team game.

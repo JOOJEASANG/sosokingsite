@@ -1,6 +1,7 @@
 // RUSHDOWN • one simulation step is 1/60 s. No rendering, page or network dependencies.
+import { venueFor, venues } from './venues.js';
 export const HZ = 60,
-  EDGE = 5.4,
+  EDGE = venues.seoul.edge,
   CLOCK = 60,
   INTRO = 95;
 export const LEVELS = ['쉬움', '보통', '어려움'];
@@ -22,6 +23,10 @@ function makeFighter(id, style) {
     guardWait: 0,
     guardUntil: 0,
     guardFlash: 0,
+    wallWait: 0,
+    chase: -1,
+    dashWait: 0,
+    airHits: 0,
     pitch: 0,
     grounded: false,
     x: -dir * 1.87,
@@ -66,6 +71,7 @@ function enter(f, state, duration = 0) {
   f.move = null;
   f.key = '';
   f.touched = false;
+  f.linked = false;
 }
 function target(f, o) {
   f.yaw = atan2(o.x - f.x, o.z - f.z);
@@ -83,6 +89,7 @@ const distance = (a, b) => hypot(a.x - b.x, a.z - b.z);
 export class Duel {
   constructor({
     pair = ['volt', 'raze'],
+    venue = 'seoul',
     level = 1,
     practice = false,
     seed = Math.floor(Math.random() * 4294967296),
@@ -90,6 +97,8 @@ export class Duel {
   } = {}) {
     if (!validPair(pair)) throw new RangeError('Unknown fighters');
     this.pair = practice ? pair.slice(0, 2) : pair.slice();
+    this.venue = venueFor(venue);
+    this.edge = this.venue.edge;
     this.size = this.pair.length / 2;
     this.totals = this.pair.map(() => ({
       hits: 0,
@@ -120,6 +129,7 @@ export class Duel {
     this.fighters = this.pair.map((style, i) => makeFighter(i, style));
     this.active = 0;
     this.switchWait = 0;
+    this.lastTap = null;
     this.grabs = [];
     for (const f of this.fighters) {
       f.z = this.size === 1 ? 0 : this.size === 2 ? (f.id < 2 ? 1.23 : -1.23) : [0, -2.19, 2.19][f.id >> 1];
@@ -144,6 +154,12 @@ export class Duel {
   get player() {
     return this.fighters[this.active];
   }
+  startWallDrill() {
+    if (!this.practice || !this.venue.wall) return false;
+    this.fighters[0].x = this.edge - 2.2;
+    this.fighters[1].x = this.edge - 0.81;
+    return true;
+  }
   switchPlayer(forced = false) {
     if (this.size === 1 || this.phase !== 'fight' || (!forced && this.switchWait > 0)) return false;
     for (let i = 1; i < this.size; i++) {
@@ -157,6 +173,7 @@ export class Duel {
         f.aiWait = 8;
       }
       this.active = next.id;
+      this.lastTap = null;
       this.totals[next.id].controlled = true;
       this.switchWait = 20;
       this.emit('switch', next.id);
@@ -165,6 +182,9 @@ export class Duel {
     return false;
   }
   opponent(f) {
+    const chase = this.fighters[f.chase];
+    if (chase && !chase.ko && !locked(chase) && f.state === 'attack' && (f.move.air || f.move.launch))
+      return chase;
     let chosen = null,
       best = Infinity;
     for (const o of this.fighters) {
@@ -184,8 +204,30 @@ export class Duel {
     if (chosen) f.focus = chosen.id;
     return chosen;
   }
+  // Detect two distinct input edges, independent of keyboard repeat and render speed.
+  tap(x, z) {
+    if (this.phase !== 'fight' || hypot(x, z) < 0.35) return false;
+    const len = hypot(x, z);
+    x /= len;
+    z /= len;
+    const f = this.player,
+      last = this.lastTap;
+    this.lastTap = { x, z, tick: this.ticks };
+    if (!last || this.ticks - last.tick > 16 || x * last.x + z * last.z < 0.8 || f.dashWait || f.state !== 'free')
+      return false;
+    this.lastTap = null;
+    this.dash(f, x, z);
+    return true;
+  }
+  dash(f, x, z) {
+    enter(f, 'dash', 12);
+    f.dashX = x;
+    f.dashZ = z;
+    f.dashWait = 31;
+    this.emit('dash', f.id, { x, z });
+  }
   command(key, id = this.active) {
-    if (this.phase !== 'fight' || !['p', 'k', 'a', 'rush'].includes(key)) return;
+    if (this.phase !== 'fight' || !['p', 'k', 'e', 'a', 'rush'].includes(key)) return;
     const f = this.fighters[id];
     if (!f || f.ko || locked(f)) return;
     if (key === 'rush' && f.charge < 100) {
@@ -194,17 +236,19 @@ export class Duel {
     }
     if (key === 'a' || key === 'rush') f.buffer.length = 0;
     const waiting = f.buffer.length;
-    const ready = f.state === 'free' || (f.state === 'attack' && !f.touched && f.frame < 3);
+    const ready = f.state === 'free' || f.state === 'dash' || (f.state === 'attack' && !f.touched && f.frame < 3);
     if (waiting < (ready ? 3 : 2))
       f.buffer.push({ key, until: this.ticks + (f.state === 'hit' ? 10 : 22) + waiting * 15 });
   }
   attack(f, o, key) {
-    const m = roster[f.style].moves[key];
+    const profile = roster[f.style];
+    const m = profile.moves[key] || profile.air[key];
     enter(f, 'attack', m.total);
     target(f, o);
     f.manual = f.id === this.active;
     f.key = key;
     f.move = m;
+    f.chase = m.air || m.launch ? o.id : -1;
     f.punches = key === 'p' || key === 'pp' || key === 'ppp' ? f.punches + 1 : 0;
     if (key === 'rush') {
       f.charge = 0;
@@ -259,6 +303,10 @@ export class Duel {
     }
     if (lv > 0 && o.punches >= 3 && f.cooldown === 0 && d < 2.18 && o.state === 'attack' && o.frame < 3)
       return [0, 0];
+    if (lv > 0 && d > 2.65 && d < 4.15 && !f.dashWait && f.aiWait === 0 && this.random() < 0.065) {
+      this.dash(f, ax, az);
+      return [0, 0];
+    }
     if (d < profile.range && f.aiWait <= 0) {
       if (f.charge >= 100 && this.random() < 0.74) this.command('rush', f.id);
       else {
@@ -268,7 +316,10 @@ export class Duel {
             : lv === 1
               ? profile.plans
               : profile.plans.filter((key) => key.length > 1);
-        const plan = plans[Math.floor(this.random() * plans.length)];
+        const plan =
+          lv > 0 && d < 1.72 && this.random() < (lv === 2 ? 0.24 : 0.12)
+            ? 'epk'
+            : plans[Math.floor(this.random() * plans.length)];
         f.aiPlan = plan.slice(1);
         this.command(plan[0], f.id);
       }
@@ -281,7 +332,7 @@ export class Duel {
       const approach = d > 2.1 ? 1 : f.aiWait > 21 && d < 1.7 ? -0.7 : d > profile.range - 0.3 ? 0.72 : 0;
       x = ax * approach - az * side;
       z = az * approach + ax * side;
-      if (r > EDGE - 1.35) {
+      if (r > this.edge - 1.35) {
         x -= (f.x / r) * 0.8;
         z -= (f.z / r) * 0.8;
       }
@@ -290,6 +341,8 @@ export class Duel {
   }
   act(f, o, dx, dz, guardHeld = false) {
     f.frame++;
+    if (f.dashWait) f.dashWait--;
+    if (f.wallWait) f.wallWait--;
     if (f.cooldown) f.cooldown--;
     if (f.flash) f.flash--;
     if (f.guardFlash) f.guardFlash--;
@@ -308,6 +361,7 @@ export class Duel {
         f.pitch = 0;
       }
     }
+    if (f.state === 'dash' && f.frame >= 7 && (f.buffer.length || guardHeld)) enter(f, 'free');
     if (f.state !== 'free' && f.frame >= f.duration && f.y <= 0.001) enter(f, 'free');
     const defend = guardHeld && f.guard > 0 && f.buffer[0]?.key !== 'a';
     if (f.state === 'guard' && !defend) enter(f, 'free');
@@ -318,7 +372,14 @@ export class Duel {
     dx /= length;
     dz /= length;
     let cmd = f.buffer[0]?.key;
-    if (cmd && f.state === 'attack' && f.frame >= f.move.wind + 6 && roster[f.style].moves[f.key + cmd]) {
+    const link =
+      f.state === 'attack' && f.linked && f.chase === o.id && o.y > 0 && roster[f.style].air[f.key + cmd];
+    if (
+      cmd &&
+      f.state === 'attack' &&
+      f.frame >= f.move.wind + (link ? 4 : 6) &&
+      (link || roster[f.style].moves[f.key + cmd])
+    ) {
       f.buffer.shift();
       this.attack(f, o, f.key + cmd);
     } else if (cmd && f.state === 'free') {
@@ -344,6 +405,13 @@ export class Duel {
       const classic = moves === roster.volt.moves;
       slide(f, classic ? dx : f.walkX, classic ? dz : f.walkZ, pace);
       f.stride += f.speed * pace * 4.1;
+    } else if (f.state === 'dash') {
+      const stride = 0.186 * sin((Math.PI * (f.frame + 0.5)) / 12);
+      slide(f, f.dashX, f.dashZ, stride);
+      f.walkX = f.dashX;
+      f.walkZ = f.dashZ;
+      f.speed = 1;
+      f.stride += stride * 4.1;
     } else if (f.state === 'guard') {
       slide(f, dx, dz, pace * 0.26);
       f.stride += hypot(dx, dz) * pace;
@@ -367,17 +435,20 @@ export class Duel {
     if (f.y <= 0) {
       f.y = 0;
       f.vy = 0;
+      f.airHits = 0;
     }
     // Walking up to the yellow stripe is safe. A hard hit can launch you over it.
     const r = hypot(f.x, f.z);
-    if (r > EDGE - 0.2 && f.state !== 'hit' && hypot(f.vx, f.vz) < 0.01) {
-      f.x *= (EDGE - 0.2) / r;
-      f.z *= (EDGE - 0.2) / r;
+    if (r > this.edge - 0.2 && f.state !== 'hit' && hypot(f.vx, f.vz) < 0.01) {
+      f.x *= (this.edge - 0.2) / r;
+      f.z *= (this.edge - 0.2) / r;
     }
   }
   contact(f, o) {
     const m = f.move;
     if (f.state !== 'attack' || f.touched || f.frame < m.wind || f.frame > m.wind + 3) return null;
+    if (m.air && (o.id !== f.chase || o.y <= 0.01)) return null;
+    if (o.y > 0 && (o.airHits >= 2 || m.launch)) return null;
     const dx = o.x - f.x,
       dz = o.z - f.z,
       d = hypot(dx, dz);
@@ -451,6 +522,7 @@ export class Duel {
       this.emit('crack', o.id);
     }
     const hurt = m.damage;
+    if (o.y > 0) o.airHits++;
     o.lastHit = { id: f.id, manual: f.manual };
     if (f.manual) {
       const stats = this.totals[f.id];
@@ -462,6 +534,7 @@ export class Duel {
     o.buffer.length = 0;
     // A charged rush can absorb light strikes but the damage still counts.
     if (o.key !== 'rush' || m.power) {
+      f.linked = true;
       enter(o, 'hit', m.stun);
       o.fallen = m.power;
       o.grounded = landing;
@@ -470,6 +543,7 @@ export class Duel {
       o.vx = x * m.push * 0.177;
       o.vz = z * m.push * 0.177;
       o.vy = m.lift || max(0, o.vy);
+      o.impact = m.kind;
     }
     f.combo++;
     f.total += hurt;
@@ -482,7 +556,18 @@ export class Duel {
     o.charge = min(100, o.charge + Math.floor(hurt * 0.86));
     this.freeze = max(this.freeze, this.size > 1 ? (m.power ? 2 : 1) : m.power ? 6 : 3);
     this.truce = 0;
-    this.emit('hit', f.id, { victim: o.id, kind: m.kind, power: m.power, x, z, damage: hurt, combo: f.combo });
+    this.emit('hit', f.id, {
+      victim: o.id,
+      kind: m.kind,
+      power: m.power,
+      x,
+      z,
+      damage: hurt,
+      combo: f.combo,
+      launch: !!m.launch,
+      air: !!m.air,
+      finisher: !o.hp || (m.air && m.power) || m === roster[f.style].moves.rush,
+    });
   }
   // A shared timeline anchors both fighters. Coordinates track the centre of
   // the hips, so rolling the upper body never drives the head through the floor.
@@ -527,7 +612,7 @@ export class Duel {
       if (f.ko) continue;
       enter(f, f.team === winner ? 'win' : winner < 0 ? 'free' : 'lose');
       f.buffer = [];
-      f.outside = hypot(f.x, f.z) > EDGE;
+      f.outside = !this.venue.wall && hypot(f.x, f.z) > this.edge;
     }
     this.emit('end', winner, cause);
   }
@@ -556,6 +641,7 @@ export class Duel {
         f.speed *= 0.75;
         f.x += f.vx;
         f.z += f.vz;
+        if (this.venue.wall) this.contain(f, false);
         f.vx *= 0.9;
         f.vz *= 0.9;
         f.vy -= 0.012;
@@ -627,9 +713,9 @@ export class Duel {
         slide(b, nx, nz, amount);
         for (const f of [a, b]) {
           const r = hypot(f.x, f.z);
-          if (r > EDGE - 0.08 && f.state !== 'hit' && f.state !== 'guard') {
-            f.x *= (EDGE - 0.08) / r;
-            f.z *= (EDGE - 0.08) / r;
+          if (r > this.edge - 0.08 && f.state !== 'hit' && f.state !== 'guard') {
+            f.x *= (this.edge - 0.08) / r;
+            f.z *= (this.edge - 0.08) / r;
           }
         }
       }
@@ -640,14 +726,44 @@ export class Duel {
     f.flash = 0;
     f.y = max(f.outside ? -8 : 0, f.y + (f.vy -= 0.012));
   }
+  // A glancing blow slides along the rail. A hard outward impact rebounds
+  // once, allowing a grounded follow-up without trapping a player at the wall.
+  contain(f, allowBounce = true) {
+    const radius = hypot(f.x, f.z),
+      limit = this.edge - 0.13;
+    if (radius <= limit) return;
+    const nx = f.x / radius,
+      nz = f.z / radius;
+    f.x = nx * limit;
+    f.z = nz * limit;
+    const outward = max(0, f.vx * nx + f.vz * nz);
+    f.vx -= nx * outward;
+    f.vz -= nz * outward;
+    if (!allowBounce || f.wallWait || f.state !== 'hit' || !f.hp || !f.fallen || f.grounded || outward < 0.036)
+      return;
+    f.wallWait = 85;
+    f.vx -= nx * 0.147;
+    f.vz -= nz * 0.147;
+    f.flash = 6;
+    f.duration = max(f.duration, f.frame + 32);
+    const striker = this.fighters[f.lastHit?.id];
+    if (striker?.state === 'attack' && striker.key !== 'rush') {
+      striker.duration = min(striker.duration, striker.frame + 7);
+      striker.comboTime = 42;
+    }
+    this.freeze = max(this.freeze, this.size === 1 ? 5 : 2);
+    this.emit('wall', f.id, { x: nx, z: nz });
+  }
   settle() {
     const totals = [0, 0];
     let out = false;
     for (const f of this.fighters) {
       if (f.ko) continue;
-      if (!locked(f) && (f.hp <= 0 || hypot(f.x, f.z) > EDGE)) {
+      if (this.venue.wall) this.contain(f);
+      const outside = !this.venue.wall && hypot(f.x, f.z) > this.edge;
+      if (!locked(f) && (f.hp <= 0 || outside)) {
         f.ko = true;
-        f.outside = hypot(f.x, f.z) > EDGE;
+        f.outside = outside;
         out ||= f.outside;
         f.buffer.length = 0;
         enter(f, 'lose');

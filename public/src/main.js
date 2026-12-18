@@ -4,6 +4,8 @@ import { makePicker, showPair, instructions } from './selection.js';
 import { Duel, LEVELS, HZ, DODGE_COOLDOWN } from './combat.js';
 import { RingView } from './view.js';
 import { Sound } from './sound.js';
+import { venueFor } from './venues.js';
+import { makeVenuePicker, showVenue } from './venue-picker.js';
 
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)];
@@ -24,6 +26,7 @@ const sides = all('.side'),
   }));
 const record = { wins: 0, losses: 0, streak: 0, current: 0, level: 1, audio: true };
 let pair = standardPair.slice();
+let venue = venueFor('seoul');
 let demonstration = null,
   log = restoreHistory(),
   storageOK = true;
@@ -35,11 +38,12 @@ try {
   if (record.level > 2) record.level = 1;
   record.audio = prev.audio !== false;
   if (validPair(prev.pair)) pair = prev.pair;
+  venue = venueFor(prev.venue);
   log = restoreHistory(prev.log, record);
 } catch {}
 function save() {
   try {
-    localStorage.setItem(storeName, JSON.stringify({ ...record, pair, log }));
+    localStorage.setItem(storeName, JSON.stringify({ ...record, pair, venue: venue.id, log }));
     storageOK = true;
   } catch {
     storageOK = false;
@@ -64,7 +68,8 @@ const buttons = new Set(),
   callouts = all('.shout'),
   combos = all('.combo'),
   expire = [0, 0];
-const actionKeys = { KeyA: 'a', KeyS: 'p', KeyD: 'k', Space: 'rush' };
+const actionKeys = { KeyA: 'a', KeyS: 'p', KeyD: 'k', KeyE: 'e', Space: 'rush' };
+const arrowVector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const touchPad = $('#pad');
 function note(msg) {
   const box = $('#notice');
@@ -143,6 +148,22 @@ for (let i = 0; i < 26; i++) {
 setLevel(record.level);
 refreshSound();
 showPair(pair);
+showVenue(venue);
+const chooseVenue = makeVenuePicker(
+  () => {
+    sound.open();
+    sound.play('ui');
+  },
+  (v) => {
+    venue = v;
+    showVenue(venue);
+    $('#chooseVenue').blur();
+    save();
+    if (game?.practice) play(true);
+    else if (game) exit();
+  },
+);
+$('#chooseVenue').onclick = $('#swapVenue').onclick = () => chooseVenue(venue.id);
 const pick = makePicker(
   () => {
     sound.open();
@@ -215,6 +236,8 @@ function effect(e, id, data) {
     if (data.combo >= 3) call(id, 'COMBO!');
   }
   if (e === 'rush') call(id, 'RUSH!');
+  if (e === 'wall') call(id, 'WALL!');
+  if (e === 'hit' && data.air && data.power) call(id, 'AIR COMBO!');
   if (e === 'grip') call(id, 'GRAB!');
   if (e === 'break') call(id, 'BREAK!');
   if (e === 'counter') call(id, 'COUNTER!');
@@ -347,7 +370,7 @@ function ui() {
   if (phase === 'intro')
     message(
       delay > 34 ? 'ROUND ' + round : 'READY',
-      delay > 34 ? modes[game.size - 1] + '  ·  서울 루프탑  /  ' + LEVELS[record.level] : '',
+      delay > 34 ? modes[game.size - 1] + '  ·  ' + game.venue.name + '  /  ' + LEVELS[record.level] : '',
     );
   else if (phase === 'end') message(cause, winner < 0 ? '무승부' : winner === 0 ? '라운드 승리' : '라운드 패배');
   else if (goFrames > 0 && phase === 'fight') message('FIGHT!');
@@ -360,6 +383,7 @@ function keyLabel(code) {
     KeyQ: 'Q',
     KeyS: 'S',
     KeyD: 'D',
+    KeyE: 'E',
     Space: 'SPACE',
     ArrowLeft: '←',
     ArrowRight: '→',
@@ -379,6 +403,7 @@ function releasePad() {
 }
 function clear() {
   buttons.clear();
+  if (game) game.lastTap = null;
   releasePad();
   all('.pressed').forEach((e) => e.classList.remove('pressed'));
 }
@@ -397,7 +422,7 @@ function play(practice) {
   $('#notice').hidden = true;
   view.resize();
   view.setPair(practice ? pair.slice(0, 2) : pair);
-  game = new Duel({ practice, pair, level: record.level, emit: effect });
+  game = new Duel({ practice, pair, venue: venue.id, level: record.level, emit: effect });
   initHud();
   ui();
   view.draw(game, 0);
@@ -436,7 +461,7 @@ function loop(now) {
         demonstration = null;
     } else game.tick(x, z, buttons.has('KeyW') || buttons.has('guard'));
     elapsed -= 1 / HZ;
-    if (game.phase === 'fight' && !game.practice) sound.beat(game.ticks);
+    if (game.phase === 'fight' && !game.practice) sound.beat(game.ticks, game.venue.id);
   }
   ui();
   view.draw(game, dt, elapsed * HZ);
@@ -448,7 +473,7 @@ function command(c, auto = false) {
   game.command(c);
   if (game.practice) {
     if (game.ticks - (moves.at(-1)?.t ?? 0) > 45) moves.length = 0;
-    moves.push({ key: { p: 'S', k: 'D', a: 'A', rush: '필살기' }[c], t: game.ticks });
+    moves.push({ key: { p: 'S', k: 'D', e: 'E', a: 'A', rush: '필살기' }[c], t: game.ticks });
     if (moves.length > 4) moves.shift();
     $('#keys').textContent = moves.map((m) => m.key).join(' ');
   }
@@ -468,7 +493,9 @@ function dummy() {
 function showMoves() {
   if (!game?.practice || page) return;
   const c = roster[pair[0]];
-  const buttons = [...c.combos, ['rush', c.special]].map(([seq, name]) => {
+  const examples = [...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
+  if (game.venue.wall) examples.push(['epkp', '벽 반동 추가타']);
+  const buttons = examples.map(([seq, name]) => {
     const b = document.createElement('button');
     const label = document.createElement('b');
     label.textContent = seq === 'rush' ? 'RUSH' : notation(seq);
@@ -476,6 +503,7 @@ function showMoves() {
     b.onclick = () => {
       back();
       trainingReset();
+      if (seq === 'epkp') game.startWallDrill();
       game.dummy = false;
       $('#dummy b').textContent = '대기';
       demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6 };
@@ -521,9 +549,16 @@ function openDialog(kind) {
       ? ''
       : pause
         ? game.practice
-          ? '연습 모드'
-          : '대전 모드  ·  ' + LEVELS[record.level] + '  ·  ' + game.round + '라운드'
-        : 'BLUE  ' + game.score[0] + '  :  ' + game.score[1] + '  RED　·　' + modes[game.size - 1] + ' 대전';
+          ? '연습 모드 · ' + game.venue.name + ' · ' + game.venue.tag
+          : game.venue.name + '  ·  ' + LEVELS[record.level] + '  ·  ' + game.round + '라운드'
+        : 'BLUE  ' +
+          game.score[0] +
+          '  :  ' +
+          game.score[1] +
+          '  RED　·　' +
+          modes[game.size - 1] +
+          ' · ' +
+          game.venue.name;
   $('#resultStats').hidden = !result;
   if (result) {
     const total = summarize(game);
@@ -545,6 +580,7 @@ function openDialog(kind) {
   $('#home').hidden = help || demo;
   $('#examples').hidden = !demo;
   $('#swap').hidden = !(result || (pause && game.practice));
+  $('#swapVenue').hidden = $('#swap').hidden;
   $('#primary').textContent = demo ? '연습 계속하기' : help ? '확인' : pause ? '계속하기' : '다시 대전';
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -587,7 +623,7 @@ dialog.onclick = (e) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey || $('#picker').open || $('#history').open) return;
+  if (e.metaKey || e.altKey || e.ctrlKey || $('#picker').open || $('#history').open || $('#venues').open) return;
   const code = e.code;
   if (code === 'KeyM' || code === 'KeyF') {
     if (!e.repeat) code === 'KeyM' ? audio() : fullscreen();
@@ -601,6 +637,7 @@ window.addEventListener('keydown', (e) => {
       play(false);
     }
     if (code === 'KeyC') pick(pair);
+    if (code === 'KeyG') chooseVenue(venue.id);
     if (code === 'KeyP') play(true);
     if (code === 'KeyH') openDialog('help');
     if (code === 'ArrowLeft') setLevel((record.level + 2) % 3);
@@ -621,6 +658,7 @@ window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (demonstration && code === 'KeyW') trainingReset();
     buttons.add(code);
+    if (arrowVector[code]) game.tap(...arrowVector[code]);
     markKey(code, true);
     if (actionKeys[code]) command(actionKeys[code]);
   }
@@ -668,11 +706,17 @@ function drag(e) {
   const norm = Math.max(range, Math.hypot(u, v));
   stick.x = u / norm;
   stick.z = v / norm;
+  if (!stick.tapped && Math.hypot(stick.x, stick.z) > 0.53) {
+    stick.tapped = true;
+    if (game && !page) game.tap(stick.x, stick.z);
+  }
   touchPad.firstElementChild.style.transform = 'translate(' + stick.x * range + 'px,' + stick.z * range + 'px)';
 }
 touchPad.onpointerdown = (e) => {
   e.preventDefault();
+  if (stick.pointer !== null) return;
   stick.pointer = e.pointerId;
+  stick.tapped = false;
   touchPad.setPointerCapture(e.pointerId);
   drag(e);
 };

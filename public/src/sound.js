@@ -62,6 +62,12 @@ export class Sound {
       t(970, 1120, 0.1, 0.12, 'sine', 0.044);
     }
     if (event === 'swing') t(1100, 120, 0.15, 0.36, 'noise');
+    if (event === 'dash') t(2300, 130, 0.17, 0.32, 'noise');
+    if (event === 'wall') {
+      t(165, 48, 0.41, 0.81);
+      t(680, 140, 0.32, 0.57, 'noise');
+      t(312, 84, 0.27, 0.3, 'triangle', 0.045);
+    }
     if (event === 'slip' || event === 'evade') t(1850, 420, 0.24, 0.32, 'noise');
     if (event === 'grip' || event === 'break') {
       t(550, 130, 0.18, 0.49, 'noise');
@@ -99,11 +105,22 @@ export class Sound {
       );
     }
   }
-  beat(ticks) {
-    if (!this.ctx || !this.enabled || ticks % 8 !== 0 || ticks === this.step) return;
+  beat(ticks, place) {
+    const interval = place === 'dojo' ? 10 : place === 'port' ? 7 : 8;
+    if (!this.ctx || !this.enabled || ticks % interval !== 0 || ticks === this.step) return;
     this.step = ticks;
-    const n = (ticks / 8) % 32,
-      root = [55, 55, 65.41, 49][Math.floor(n / 8)];
+    const n = (ticks / interval) % 32,
+      root = (place === 'port' ? [41.2, 55, 49, 61.74] : [55, 55, 65.41, 49])[Math.floor(n / 8)];
+    if (place === 'dojo') {
+      if ([0, 3, 6].includes(n % 8)) this.tone(126, 47, 0.48, n % 8 === 0 ? 0.25 : 0.13);
+      const note = { 0: 293.66, 6: 349.23, 10: 392, 12: 440, 16: 523.25, 19: 440, 24: 392, 27: 293.66 }[n];
+      if (note) {
+        this.tone(note * 1.01, note, 0.61, 0.088, 'triangle');
+        this.tone(note * 2, note * 2, 0.19, 0.03);
+      }
+      return;
+    }
+    if (place === 'port' && n % 4 === 3) this.tone(340, 60, 0.14, 0.1, 'sawtooth');
     if (n % 4 === 0) this.tone(118, 37, 0.26, 0.27);
     if (n % 8 === 4) this.tone(1800, 310, 0.19, 0.145, 'noise');
     if (n % 4 === 2) this.tone(6420, 4280, 0.07, 0.075, 'noise');

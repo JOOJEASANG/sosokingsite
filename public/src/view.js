@@ -2,9 +2,10 @@ import * as T from '../vendor/three.module.min.js';
 import { addInk } from './toon.js';
 import { Motion } from './motion.js';
 import { FighterRig } from './rig.js';
-import { runway, rooftop } from './stage.js';
+import { runway, platform } from './stage.js';
 import { software } from './software.js';
-import { EDGE, clamp } from './combat.js';
+import { scenery } from './scenery.js';
+import { clamp } from './combat.js';
 const { sin, cos, abs, max, min, hypot, exp, random, PI } = Math;
 const tone = ['#3ce6ff', '#ff614f'];
 export class RingView {
@@ -13,6 +14,10 @@ export class RingView {
     this.fx = effects;
     this.ctx = effects.getContext('2d');
     this.sky = sky;
+    this.decor = document.createElement('canvas');
+    this.decor.setAttribute('aria-hidden', 'true');
+    this.canvas.before(this.decor);
+    this.back = this.decor.getContext('2d');
     this.scene = new T.Scene();
     this.cam = new T.PerspectiveCamera(32, 1, 0.05, 80);
     const context = canvas.getContext('webgl2', {
@@ -25,8 +30,7 @@ export class RingView {
       this.renderer.setClearColor(0x000000, 0);
     }
     this.mode = context ? 'webgl' : 'canvas';
-    this.floor = runway();
-    this.shadows = rooftop(this.scene, this.floor);
+    this.shadows = [];
     this.scene.add(new T.HemisphereLight(0xeef6ff, 0x8b9edc, 1.76));
     for (const [x, y, z, color, intensity] of [
       [4, 8, 6, 0xfff7ec, 2.08],
@@ -44,6 +48,30 @@ export class RingView {
     this.lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.reset();
     this.resize();
+  }
+  setVenue(venue) {
+    if (this.venue === venue) return;
+    if (this.ground) {
+      this.scene.remove(this.ground);
+      const disposables = new Set();
+      this.ground.traverse((o) => {
+        if (!o.isMesh) return;
+        disposables.add(o.geometry);
+        disposables.add(o.material);
+        if (o.material.map) disposables.add(o.material.map);
+      });
+      for (const item of disposables) item.dispose();
+    }
+    this.venue = venue;
+    this.decor.hidden = venue.id === 'seoul';
+    this.sky.style.backgroundImage = 'url("assets/' + venue.image + '")';
+    this.sky.dataset.stage = venue.id;
+    this.canvas.setAttribute('aria-label', venue.name + ' 격투 경기장');
+    this.ground = new T.Group();
+    this.scene.add(this.ground);
+    this.floor = runway(venue);
+    this.shadows = platform(this.ground, this.floor, venue);
+    this.hard = true;
   }
   setPair(pair) {
     this.rigs.forEach((rig, i) => {
@@ -83,6 +111,7 @@ export class RingView {
     this.shake = 0;
     this.burst = 0;
     this.zoom = 0;
+    this.impact = 0;
   }
   resize() {
     const w = (this.w = innerWidth),
@@ -99,6 +128,10 @@ export class RingView {
     this.fx.width = w * this.dpr;
     this.fx.height = h * this.dpr;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const scaleBack = min(1, Math.sqrt(1150000 / (w * h)));
+    this.decor.width = Math.round(w * scaleBack);
+    this.decor.height = Math.round(h * scaleBack);
+    this.back.setTransform(scaleBack, 0, 0, scaleBack, 0, 0);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     this.hard = true;
@@ -112,9 +145,28 @@ export class RingView {
       this.reset();
       return;
     }
-    if (!['hit', 'slip', 'counter', 'rush', 'evade', 'perfect', 'block', 'crack'].includes(name)) return;
+    if (name === 'dash') {
+      if (this.lowMotion.matches) return;
+      const f = duel.fighters[id];
+      const [x, y] = this.project(new T.Vector3(f.x, 0.09, f.z));
+      const [u, v] = this.project(new T.Vector3(f.x - detail.x, 0.09, f.z - detail.z));
+      for (let i = 0; i < 10; i++)
+        this.sparks.push({
+          x,
+          y: y - random() * this.h * 0.07,
+          vx: (u - x) * 0.085 + random() * 2 - 1,
+          vy: (v - y) * 0.08 - random() * 3,
+          age: 0,
+          ttl: 7 + random() * 6,
+          width: 1 + random() * 2,
+          color: tone[f.team],
+        });
+      return;
+    }
+    if (!['hit', 'slip', 'counter', 'rush', 'evade', 'perfect', 'block', 'crack', 'wall'].includes(name)) return;
+    const wall = name === 'wall';
     const hit = name === 'hit',
-      power = hit && detail.power;
+      power = wall || (hit && detail.power);
     const f = duel.fighters[hit ? detail.victim : id];
     const p = new T.Vector3(
       f.x - (hit ? detail.x * 0.16 : 0),
@@ -122,27 +174,33 @@ export class RingView {
       f.z - (hit ? detail.z * 0.16 : 0),
     );
     const xy = this.project(p);
-    const color = hit ? '#ffbc29' : tone[id % 2];
+    const color = wall ? '#ffe1a2' : hit ? (detail.air ? '#a5edff' : '#ffbc29') : tone[id % 2];
     const amp = (hit ? (power ? 1.2 : 0.85) : 0.53) * (duel.size > 1 ? 0.62 : 1);
     const highlight = duel.size === 1 || duel.active === id || detail?.victim === duel.active;
-    const word =
-      name === 'perfect'
-        ? 'JUST!'
-        : name === 'crack'
-          ? 'BREAK!'
-          : name === 'block'
-            ? 'BLOCK!'
-            : power
-              ? detail.kind === 'grip'
-                ? 'SLAM!'
-                : 'BAM!'
-              : '';
+    const word = wall
+      ? 'WALL!'
+      : hit && detail.launch
+        ? 'UP!'
+        : hit && detail.air && power
+          ? 'CRASH!'
+          : name === 'perfect'
+            ? 'JUST!'
+            : name === 'crack'
+              ? 'BREAK!'
+              : name === 'block'
+                ? 'BLOCK!'
+                : power
+                  ? detail.kind === 'grip'
+                    ? 'SLAM!'
+                    : 'BAM!'
+                  : '';
     if (word && highlight) this.stamps.push({ word, x: xy[0], y: xy[1], life: 1, color });
-    if (hit && highlight && !this.lowMotion.matches) {
+    if ((hit || wall) && highlight && !this.lowMotion.matches) {
       if (power) this.rays = { x: xy[0], y: xy[1], life: 1 };
       this.shake = power ? 0.065 : 0.033;
       this.zoom = power ? 0.46 : 0.17;
       this.burst = power ? 0.105 : 0.036;
+      if (duel.size === 1 && detail.finisher) this.impact = 1;
     }
     if (name === 'counter' && !this.lowMotion.matches) this.burst = 0.11;
     for (let i = 0; i < (hit ? 34 : 17); i++) {
@@ -162,6 +220,7 @@ export class RingView {
     if (name !== 'slip') this.sparks.push({ x: xy[0], y: xy[1], ring: true, color, ttl: 14, age: 0, amp });
   }
   draw(duel, dt, alpha = 1) {
+    this.setVenue(duel.venue);
     if (!this.rigs.length) this.setPair(duel.pair);
     const fighters = this.motion.at(duel, alpha);
     const live = fighters.filter((f) => !f.ko || f.frame < 16);
@@ -180,14 +239,18 @@ export class RingView {
     const depth = clamp(dz / (dx + 1.7), 0, 1);
     // Raise the camera for north/south fights to keep both players visible.
     const angle = multi ? 0.48 + depth * 0.31 : 0.246 + depth * 0.55 + 0.13 * clamp((1.2 - dx) / 0.95, 0, 1);
+    const aerial = multi ? 0 : clamp(max(...subjects.map((f) => f.y)), 0, 1);
+    const impact = this.lowMotion.matches ? 0 : this.impact;
     const reach =
       max(
-        multi ? 9.6 : 7.86,
-        (dx + (ratio < 0.9 ? 1.97 : 2.64)) / (0.48 * ratio) + 0.51 * dz,
+        multi ? 9.6 : 7.48 + 0.74 * aerial,
+        (dx + (ratio < 0.9 ? 1.97 + 0.76 * aerial : 2.64)) / (0.48 * ratio) + 0.51 * dz,
         (2.96 + dz * sin(angle)) / (multi ? 0.4 : 0.447) + dz * 0.46,
-      ) - this.zoom;
-    const k = this.hard ? 1 : 1 - exp(-dt * 8.1);
-    const horizon = 0.935 + (duel.grapple ? 0.23 : 0) + (ratio < 0.85 ? -0.24 : 0);
+      ) -
+      this.zoom -
+      (ratio > 1.1 ? 0.62 * impact : 0);
+    const k = this.hard ? 1 : 1 - exp(-dt * (8.1 + 8 * aerial));
+    const horizon = 0.935 + (duel.grapple ? 0.23 : 0) + (ratio < 0.85 ? -0.24 : 0) + aerial * 0.42;
     const target = new T.Vector3(x, horizon, z);
     const pos = new T.Vector3(x, horizon + sin(angle) * reach, z + cos(angle) * reach);
     if (this.hard) {
@@ -205,6 +268,7 @@ export class RingView {
     this.cam.position.x += rumble;
     this.cam.lookAt(this.look.x + rumble, this.look.y, this.look.z);
     this.cam.updateMatrixWorld(true);
+    scenery(this);
     this.sky.style.transform = 'translate3d(' + -this.look.x * 0.6 + '%, ' + -depth * 4 + '%,0)';
     this.rigs.forEach((rig, i) => {
       const f = fighters[i];
@@ -216,9 +280,24 @@ export class RingView {
       shade.material.opacity = clamp(1 - f.y * 0.4, 0.15, 1);
     });
     if (this.renderer) this.renderer.render(this.scene, this.cam);
-    else software(this.canvas, this.floor, this.rigs, this.cam, fighters);
+    else software(this.canvas, this.floor, this.rigs, this.cam, fighters, duel.edge);
     const g = this.ctx;
     g.clearRect(0, 0, w, h);
+    if (impact > 0.015) {
+      const shade = g.createRadialGradient(
+        w * 0.5,
+        h * 0.48,
+        h * 0.25,
+        w * 0.5,
+        h * 0.48,
+        Math.max(w * 0.57, h * 0.62),
+      );
+      shade.addColorStop(0, '#10091900');
+      shade.addColorStop(1, 'rgba(14,5,26,' + impact * 0.74 + ')');
+      g.fillStyle = shade;
+      g.fillRect(0, 0, w, h);
+      this.impact = max(0, impact - dt * 2.43);
+    }
     if (this.burst > 0.015) {
       g.fillStyle = 'rgba(255,234,175,' + this.burst + ')';
       g.fillRect(0, 0, w, h);
@@ -418,14 +497,14 @@ export class RingView {
     g.stroke();
     g.beginPath();
     g.arc(0, 0, r * 0.84, 0, 2 * PI);
-    g.strokeStyle = '#f9cf46ae';
-    g.setLineDash([4, 4]);
+    g.strokeStyle = duel.venue.color;
+    if (!duel.venue.wall) g.setLineDash([4, 4]);
     g.stroke();
     g.setLineDash([]);
     for (const f of duel.fighters) {
       if (f.ko) continue;
       g.beginPath();
-      g.arc((f.x * r) / EDGE, (f.z * r) / EDGE, 5, 0, 2 * PI);
+      g.arc((f.x * r) / duel.edge, (f.z * r) / duel.edge, 5, 0, 2 * PI);
       g.fillStyle = f.id === duel.active ? '#ffde32' : tone[f.team];
       g.fill();
       g.lineWidth = 1;

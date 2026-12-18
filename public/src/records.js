@@ -1,4 +1,5 @@
 import { roster, lineup } from './roster.js';
+import { venues, venueList, venueFor } from './venues.js';
 
 const metrics = ['wins', 'losses', 'damage', 'ko', 'hits', 'blocks', 'perfect', 'best'];
 const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : 0);
@@ -9,6 +10,7 @@ export function restoreHistory(data, legacy) {
   const history = {
     modes: fields(modes, data?.modes),
     fighters: fields(lineup, data?.fighters),
+    venues: fields(Object.keys(venues), data?.venues),
     recent: Array.isArray(data?.recent)
       ? data.recent
           .filter(
@@ -26,6 +28,8 @@ export function restoreHistory(data, legacy) {
   };
   // Before teams, all completed matches were singles.
   if (!data?.modes) history.modes['1:1'] = row({ wins: legacy?.wins, losses: legacy?.losses });
+  // Earlier versions only had the Seoul rooftop.
+  if (!data?.venues) for (const mode of modes) merge(history.venues.seoul, history.modes[mode]);
   return history;
 }
 function merge(into, extra) {
@@ -45,6 +49,7 @@ export function recordMatch(history, game, at = Date.now()) {
   const total = summarize(game);
   total[outcome]++;
   merge(history.modes[mode], total);
+  merge(history.venues[game.venue.id], total);
   game.totals.forEach((stats, id) => {
     if (!stats.controlled) return;
     const f = history.fighters[game.pair[id]];
@@ -56,6 +61,7 @@ export function recordMatch(history, game, at = Date.now()) {
     win,
     at,
     lead: game.pair[0],
+    venue: game.venue.id,
     ko: total.ko,
     damage: total.damage,
     blocks: total.blocks,
@@ -108,13 +114,17 @@ export function displayHistory(history, record, storageOK) {
     '#fighterStats',
     lineup.map((id) => [roster[id].name, history.fighters[id]]),
   );
+  grid(
+    '#venueStats',
+    venueList.map((v) => [v.name, history.venues[v.id]]),
+  );
   const items = history.recent.map((m) => {
     const item = document.createElement('li');
     const date = new Date(m.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
     item.dataset.win = m.win;
     item.append(
       text('b', m.win ? '승' : '패'),
-      text('span', date + '　' + m.mode + '　' + roster[m.lead].name),
+      text('span', date + '　' + m.mode + '　' + roster[m.lead].name + ' · ' + venueFor(m.venue).name),
       text('span', count(m.ko) + ' KO　' + count(m.damage) + ' 피해'),
     );
     return item;
