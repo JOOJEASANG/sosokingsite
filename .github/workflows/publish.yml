@@ -46,3 +46,25 @@ jobs:
           projectId: ${{ steps.target.outputs.project }}
           channelId: live
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_SOSOKINGSITE }}
+      - name: Verify the live homepage, game and styles
+        env:
+          PROJECT: ${{ steps.target.outputs.project }}
+        run: |
+          set -eu
+          check_file() {
+            local url="https://${PROJECT}.web.app/${1}"
+            local local_file="public/${2}"
+            for delay in 0 3 6 12 24; do
+              sleep "$delay"
+              if curl -fsS --compressed --max-time 12 "$url" -o "$RUNNER_TEMP/hosted-file" && cmp -s "$local_file" "$RUNNER_TEMP/hosted-file"; then
+                echo "Verified $url against $local_file"
+                return 0
+              fi
+            done
+            echo "::error::The live response for $url does not match $local_file"
+            return 1
+          }
+          check_file "" index.html
+          check_file "src/main.js" src/main.js
+          check_file "src/combat.js" src/combat.js
+          check_file "style.css" style.css

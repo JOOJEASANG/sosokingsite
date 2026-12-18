@@ -45,7 +45,7 @@ npm start
 
 ## 배포와 이전
 
-현재 기본 프로젝트는 `.firebaserc`의 `projects.default`에서 한 번만 설정합니다. `firebase.json`은 기본 Hosting 사이트에 `public` 디렉터리를 배포합니다. PR에서는 검사만 실행하며 main에 푸시하면 검사 성공 후 GitHub Actions가 배포합니다. AI 콘텐츠 발행 예약, 외부 AI API 호출, 계정이나 클라우드 데이터베이스 연동은 없습니다.
+현재 기본 프로젝트는 `.firebaserc`의 `projects.default`에서 한 번만 설정합니다. `firebase.json`은 기본 Hosting 사이트에 `public` 디렉터리를 배포합니다. PR에서는 검사만 실행하며 main에 푸시하면 검사 성공 후 GitHub Actions가 배포합니다. 배포 후에는 기본 주소의 HTML과 주요 스크립트, 스타일 파일이 해당 커밋의 파일과 일치하는지 자동으로 대조합니다. AI 콘텐츠 발행 예약, 외부 AI API 호출, 계정이나 클라우드 데이터베이스 연동은 없습니다.
 
 새 프로젝트로 이동할 때는 다음 순서로 진행합니다.
 
