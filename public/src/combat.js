@@ -8,7 +8,7 @@ export const LEVELS = ['쉬움', '보통', '어려움'];
 export const DODGE_COOLDOWN = 43;
 export const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const { hypot, sin, cos, atan2, min, max } = Math;
-import { roster, validPair } from './roster.js';
+import { roster, validPair, activeFighters } from './roster.js';
 export { MOVES } from './roster.js';
 function makeFighter(id, style) {
   const dir = id % 2 ? -1 : 1;
@@ -22,6 +22,8 @@ function makeFighter(id, style) {
     guard: 100,
     guardWait: 0,
     guardUntil: 0,
+    holdingGuard: false,
+    guardPressed: -Infinity,
     guardFlash: 0,
     wallWait: 0,
     chase: -1,
@@ -269,6 +271,7 @@ export class Duel {
     let x = 0,
       z = 0;
     if (this.practice && !this.dummy) return [0, 0];
+    const simple = activeFighters.includes(f.style);
     if (f.state === 'hit') {
       f.aiPlan = '';
       f.aiWait = [22, 5, 1][lv];
@@ -297,7 +300,7 @@ export class Duel {
         return [0, 0];
       }
       const repeated = o.punches > 3 && o.move.kind === 'jab';
-      if (this.random() < [0.105, 0.225, 0.485][lv] + (repeated ? [0, 0.125, 0.28][lv] : 0)) {
+      if (!simple && this.random() < [0.105, 0.225, 0.485][lv] + (repeated ? [0, 0.125, 0.28][lv] : 0)) {
         this.command('a', f.id);
         f.aiPlan = '';
         f.aiWait = [80, 34, 19][lv];
@@ -320,7 +323,7 @@ export class Duel {
               ? profile.plans
               : profile.plans.filter((key) => key.length > 1 || ['z','x','c'].includes(key));
         const plan =
-          lv > 0 && d < 1.72 && this.random() < (lv === 2 ? 0.24 : 0.12)
+          !simple && lv > 0 && d < 1.72 && this.random() < (lv === 2 ? 0.24 : 0.12)
             ? 'epk'
             : plans[Math.floor(this.random() * plans.length)];
         f.aiPlan = plan.slice(1);
@@ -343,6 +346,8 @@ export class Duel {
     return [x * [0.61, 0.83, 1][lv], z * [0.61, 0.83, 1][lv]];
   }
   act(f, o, dx, dz, guardHeld = false) {
+    if (guardHeld && !f.holdingGuard) f.guardPressed = this.ticks;
+    f.holdingGuard = guardHeld;
     f.frame++;
     if (f.dashWait) f.dashWait--;
     if (f.wallWait) f.wallWait--;
@@ -495,6 +500,7 @@ export class Duel {
         side: f.team ? -1 : 1,
         rush: f.key === 'rush',
       });
+      f.gripHeading = atan2(x, z);
       enter(f, 'throw', m.throwTicks);
       enter(o, 'thrown', m.throwTicks);
       for (const fighter of [f, o]) {
@@ -509,7 +515,7 @@ export class Duel {
     }
     // Guard covers the front. A grab beats it and flanking remains useful.
     if (!landing && o.state === 'guard' && -x * sin(o.yaw) - z * cos(o.yaw) > 0.05) {
-      const perfect = o.frame <= 5;
+      const perfect = this.ticks - o.guardPressed <= 5;
       o.guard = max(0, o.guard - (perfect ? 0 : m.power ? 39 : 24));
       o.guardWait = o.guard ? 54 : 92;
       if (o.guard > 0) {
@@ -532,6 +538,11 @@ export class Duel {
         }
         this.freeze = max(this.freeze, this.size > 1 ? 1 : perfect ? 5 : 2);
         this.emit(perfect ? 'perfect' : 'block', o.id, { x, z });
+        if (perfect) {
+          o.guardPressed = -Infinity;
+          o.focus = f.id;
+          this.attack(o, f, 'counter');
+        }
         return;
       }
       this.emit('crack', o.id);
@@ -585,6 +596,7 @@ export class Duel {
       combo: f.combo,
       launch: !!m.launch,
       air: !!m.air,
+      technique: roster[f.style].combos.find(([key]) => roster[f.style].moves[key] === m)?.[1],
       finisher: !o.hp || (m.air && m.power) || m === roster[f.style].moves.rush,
     });
   }

@@ -24,6 +24,13 @@ jobs:
           for file in public/src/*.js scripts/*.mjs; do node --check "$file"; done
       - name: Test combat and assets
         run: npm test
+      - name: Test landscape matches with keyboard and touch
+        run: |
+          python3 -m venv "$RUNNER_TEMP/game-ui"
+          "$RUNNER_TEMP/game-ui/bin/pip" install --quiet playwright==1.55.0
+          node scripts/serve.mjs --port 8165 &
+          trap 'kill $!' EXIT
+          "$RUNNER_TEMP/game-ui/bin/python" tests/landscape.py
   deploy:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -79,3 +86,5 @@ jobs:
           check_file "assets/fighters/seoyun-air-cel.webp" assets/fighters/seoyun-air-cel.webp
           check_file "assets/fighters/seoyun-vault-cel.webp" assets/fighters/seoyun-vault-cel.webp
           check_file "assets/fighters/seoyun-step-cel.webp" assets/fighters/seoyun-step-cel.webp
+          check_file "assets/fighters/kangho-sweep.webp" assets/fighters/kangho-sweep.webp
+          check_file "assets/fighters/kangho-throw.webp" assets/fighters/kangho-throw.webp

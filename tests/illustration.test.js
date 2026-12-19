@@ -106,3 +106,21 @@ test('Canvas draws both hand-painted fighters directly, including the new strike
   assert.ok(!calls.some(c=>c[0]==='drawImage'));
   assert.ok(Object.values(preview.actors).every(a=>!a.sprite.visible));
 });
+
+test('judo sweep and throw artwork tracks the hit frame and the shared throw timeline', () => {
+  const actor = {style:'kangho', state:'attack', duration:29, move:{kind:'sweep', wind:11, total:29}};
+  for (const [frame, index] of [[0,0],[5,1],[11,2],[16,3],[27,0]]) {
+    const cel = selectCel({...actor, frame});
+    assert.deepEqual([cel.key, cel.index, cel.rows], ['sweep', index, 1]);
+  }
+  for (const frame of [0,7,14,21,28,35]) {
+    const cel = selectCel({...actor, state:'throw', duration:42, frame});
+    assert.deepEqual([cel.key, cel.index, cel.rows], ['throw', 2+frame/7, 2]);
+  }
+  for (const [name,height] of [['sweep',512],['throw',1024]]) {
+    const bytes = readFileSync('public/assets/fighters/kangho-'+name+'.webp');
+    assert.equal(bytes.toString('ascii',8,12),'WEBP');
+    assert.equal(bytes.readUIntLE(24,3)+1,2560);
+    assert.equal(bytes.readUIntLE(27,3)+1,height);
+  }
+});

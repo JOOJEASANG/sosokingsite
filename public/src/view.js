@@ -146,11 +146,16 @@ export class RingView {
     const f = duel.fighters[hit ? detail.victim : id];
     const p = new T.Vector3(
       f.x - (hit ? detail.x * 0.16 : 0),
-      f.y + (hit ? (detail.kind === 'grip' ? 0.24 : 1.48) : 0.92),
+      f.y + (hit ? (detail.kind === 'grip' ? 0.24 : detail.kind === 'sweep' ? 0.43 : 1.48) : 0.92),
       f.z - (hit ? detail.z * 0.16 : 0),
     );
     const xy = this.project(p);
-    const color = wall ? '#ffe1a2' : hit ? (detail.air ? '#a5edff' : '#ffbc29') : tone[id % 2];
+    let color = tone[id % 2];
+    if (wall) color = '#ffe1a2';
+    else if (hit) {
+      color = detail.air ? '#a5edff' : '#ffbc29';
+      if (detail.technique) color = duel.fighters[id].style === 'kangho' ? '#ff914d' : '#72eaff';
+    }
     const amp = (hit ? (power ? 1.2 : 0.85) : 0.53) * (duel.size > 1 ? 0.62 : 1);
     const highlight = duel.size === 1 || duel.active === id || detail?.victim === duel.active;
     const word = wall
@@ -176,7 +181,7 @@ export class RingView {
       this.shake = power ? 0.065 : 0.033;
       this.zoom = power ? 0.46 : 0.17;
       this.burst = power ? 0.105 : 0.036;
-      if (duel.size === 1 && detail.finisher) this.impact = 1;
+      if (duel.size === 1 && (detail.finisher || detail.technique)) this.impact = 1;
     }
     if (name === 'counter' && !this.lowMotion.matches) this.burst = 0.11;
     for (let i = 0; i < (hit ? 34 : 17); i++) {
@@ -219,7 +224,7 @@ export class RingView {
     const impact = this.lowMotion.matches ? 0 : this.impact;
     const reach =
       max(
-        multi ? 9.6 : 7.48 + 0.74 * aerial,
+        (multi ? 9.6 : 11.2) + 0.74 * aerial,
         (dx + (ratio < 0.9 ? 1.97 + 0.76 * aerial : 2.64)) / (0.48 * ratio) + 0.51 * dz,
         (2.96 + dz * sin(angle)) / (multi ? 0.4 : 0.447) + dz * 0.46,
       ) -

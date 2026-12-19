@@ -6,9 +6,13 @@ function portrait(node, id) {
   const index = lineup.indexOf(id);
   node.style.backgroundPosition = (index % 3) * 50 + '% ' + (index < 3 ? 0 : 100) + '%';
 }
+export function inputLabels(combo) {
+  const keys = notation(combo);
+  return matchMedia('(any-pointer: coarse)').matches ? keys.replaceAll('S','손').replaceAll('D','발') : keys;
+}
 function keyStrip(combo) {
   const keys = document.createElement('span');
-  for (const letter of notation(combo).split(' ')) {
+  for (const letter of inputLabels(combo).split(' ')) {
     const key = document.createElement('kbd');
     key.textContent = letter;
     keys.append(key);
@@ -37,14 +41,13 @@ export function showPair(pair) {
 }
 export function instructions(id) {
   const player = roster[id];
-  for (const el of list('[data-tkd]')) el.hidden = id !== 'seoyun';
   for (const el of list('[data-light]')) el.textContent = player.light;
   for (const el of list('[data-heavy]')) el.textContent = player.heavy;
   $('#comboTitle').textContent = player.name + ' · ' + player.art + ' 연속기';
   $('#finishMove').textContent = player.special;
   $('#advice').textContent = player.tip;
   $('.combos').replaceChildren(
-    ...[...(player.techniques || []), ...player.combos, ['epk', player.airName]].map(([key, name]) => {
+    ...player.combos.map(([key, name]) => {
       const p = document.createElement('p');
       p.append(keyStrip(key), name);
       return p;

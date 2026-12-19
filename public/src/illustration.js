@@ -9,6 +9,8 @@ export const ILLUSTRATION_ATLASES = {
 };
 export const FRONT_CEL_ATLAS = 'assets/fighters/seoyun-front-cel.webp';
 export const TKD_CEL_ATLASES = Object.freeze(Object.fromEntries(['spin','air','vault','step'].map(key=>[key,`assets/fighters/seoyun-${key}-cel.webp`])));
+export const THROW_ATLAS = 'assets/fighters/kangho-throw.webp';
+export const SWEEP_ATLAS = 'assets/fighters/kangho-sweep.webp';
 const dedicated = {spin:'spin',jumpSide:'air',vault:'vault'};
 
 const WIDTH=640, HEIGHT=512, COLS=4, GROUND=12/HEIGHT;
@@ -87,9 +89,24 @@ export function footworkCelFrame(f) {
 }
 export function selectCel(f){
   const name=illustrationFrame(f);
+  if (f.style==='kangho' && (f.state==='throw' || (f.state==='attack' && f.move?.throwTicks))) {
+    const t=phase(f);
+    const index=f.state==='throw' ? Math.min(7,2+Math.floor(t*6)) : (f.frame<4?0:1);
+    return {key:'throw',index,rows:2,name};
+  }
+  if(f.style==='kangho' && f.state==='attack' && f.move?.kind==='sweep') {
+    const {wind,total}=f.move;
+    const index=f.frame<3?0:f.frame<wind?1:f.frame<=wind+3?2:f.frame<total-3?3:0;
+    return {key:'sweep',index,rows:1,name};
+  }
   if(f.style==='seoyun'&&!f.grounded&&!f.ko) {
     if(f.state==='attack'&&f.move?.kind==='front')return {key:'front',index:frontCelFrame(f),rows:2,name};
     if(f.state==='attack'&&dedicated[f.move?.kind])return {key:dedicated[f.move.kind],index:strikeCelFrame(f),rows:3,name};
+    if(f.state==='free' && f.speed>.08) {
+      const cycle=[0,1,2,3,4,3,2,1];
+      const step=Math.floor((f.stride||0)*1.35)%cycle.length;
+      return {key:'step',index:cycle[step],rows:3,name};
+    }
     if(f.state==='dash'||f.state==='slip')return {key:'step',index:footworkCelFrame(f),rows:3,name};
     if(name==='idle')return {key:'front',index:0,rows:2,name};
   }
@@ -109,7 +126,7 @@ export function illustrationTransform(f,name,time){
   else if(f.state==='slip'){stretch=-.065*active;lean=-.10*active;}
   else if(f.state==='dash'||(f.state==='free'&&f.speed>.08)){stretch=.012*Math.sin(2*(f.stride||0));lean=.035;}
   else if(f.state==='attack'&&!(f.style==='seoyun'&&f.move?.kind==='front')){stretch=.018*active;lean=.04*active;}
-  else if(f.state==='thrown'){lean=clamp((f.pitch||0)*.45,-.8,1.15);}
+  else if(f.state==='thrown'){lean=(f.pitch||0)*.97;}
   else if(f.state==='hit'&&!f.grounded){lean=-.11*active;}
   else if(name==='idle'||name==='guard'){stretch=.009*Math.sin(time*.13);}
   return {height:baseHeight*(1+stretch),width:baseHeight*WIDTH/HEIGHT*(1-.4*stretch),lean};
@@ -124,7 +141,7 @@ export class IllustrationRenderer{
       const material=new T.SpriteMaterial({transparent:true,alphaTest:.035,depthWrite:false,toneMapped:false});
       const sprite=new T.Sprite(material);sprite.visible=false;if(webgl)scene.add(sprite);
       const actor=this.actors[style]={material,sprite,right:true,base:null,front:null};
-      const assets={base:path,...(style==='seoyun'?{front:FRONT_CEL_ATLAS,...TKD_CEL_ATLASES}:{})};
+      const assets={base:path,...(style==='seoyun'?{front:FRONT_CEL_ATLAS,...TKD_CEL_ATLASES}:style==='kangho'?{sweep:SWEEP_ATLAS,throw:THROW_ATLAS}:{})};
       const entries=await Promise.all(Object.entries(assets).map(async([key,url])=>[key,await load(url)]));
       Object.assign(actor,Object.fromEntries(entries));return entries.every(([,texture])=>Boolean(texture));
     });
@@ -137,36 +154,38 @@ export class IllustrationRenderer{
     for(const f of fighters){
       const actor=this.actors[f.style];
       if(f.y<=-.72)continue;
-      const side=Math.sin(f.facing);
+      const side=Math.sin(f.state==='throw'?f.gripHeading:f.facing);
       if(Math.abs(side)>.16)actor.right=side>0;
       const cel=selectCel(f), transform=illustrationTransform(f,cel.name,time);
       const {repeat,offset,center}=atlasFrame(cel.index,actor.right,cel.rows);
       const {material,sprite}=actor,texture=actor[cel.key];
       if(material.map!==texture){material.map=texture;material.needsUpdate=true;}
       texture.repeat.set(...repeat);texture.offset.set(...offset);
-      sprite.center.set(...center);sprite.position.set(f.x,f.y+.015,f.z);
+      const pivot=f.state==='thrown'?.5:center[1];
+      const anchorY=f.y+.015+(pivot-GROUND)*transform.height;
+      sprite.center.set(center[0],pivot);sprite.position.set(f.x,anchorY,f.z);
       sprite.scale.set(transform.width,transform.height,1);
       material.rotation=(actor.right?1:-1)*transform.lean;
       material.color.setHex(f.flash>3?0xffc5bc:0xffffff);
-      sprite.visible=true;paint.push({f,actor,cel,transform});
+      sprite.visible=true;paint.push({f,actor,cel,transform,pivot,anchorY});
     }
     render();
     if(!this.webgl&&canvas&&camera){
       const depth=({f})=>new T.Vector3(f.x,f.y,f.z).applyMatrix4(camera.matrixWorldInverse).z;
       paint.sort((a,b)=>depth(a)-depth(b));
-      for(const {f,actor,cel,transform} of paint)this.drawCanvas(canvas,camera,f,actor,cel,transform);
+      for(const {f,actor,cel,transform,pivot,anchorY} of paint)this.drawCanvas(canvas,camera,f,actor,cel,transform,pivot,anchorY);
     }
   }
-  drawCanvas(canvas,camera,f,actor,cel,transform){
+  drawCanvas(canvas,camera,f,actor,cel,transform,pivot,anchorY){
     const {col,row}=atlasFrame(cel.index,actor.right,cel.rows);
-    const base=new T.Vector3(f.x,f.y+.015,f.z).project(camera);
-    const head=new T.Vector3(f.x,f.y+.015+transform.height,f.z).project(camera);
+    const base=new T.Vector3(f.x,anchorY,f.z).project(camera);
+    const head=new T.Vector3(f.x,anchorY+transform.height,f.z).project(camera);
     const h=Math.abs(head.y-base.y)*canvas.height*.5;
     if(!Number.isFinite(h)||h<1||h>canvas.height*3)return;
     const w=h*transform.width/transform.height,x=(base.x+1)*canvas.width*.5,y=(1-base.y)*canvas.height*.5;
     const ctx=canvas.getContext('2d');if(!ctx)return;
     ctx.save();ctx.translate(x,y);ctx.scale(actor.right?1:-1,1);ctx.rotate(-transform.lean);
-    ctx.drawImage(actor[cel.key].image,col*WIDTH,row*HEIGHT,WIDTH,HEIGHT,-w*.5,-h*(1-GROUND),w,h);
+    ctx.drawImage(actor[cel.key].image,col*WIDTH,row*HEIGHT,WIDTH,HEIGHT,-w*.5,-h*(1-pivot),w,h);
     ctx.restore();
   }
 }
