@@ -892,16 +892,6 @@ kbd {
     bottom: calc(0.42 * var(--d));
     right: 4vw;
   }
-  #touch [data-move='a'] {
-    bottom: calc(1.13 * var(--d));
-    right: calc(4vw + var(--d) * 1.31);
-  }
-  #touch [data-move='rush'] {
-    bottom: calc(1.54 * var(--d));
-    right: calc(4vw + var(--d) * 0.25);
-    width: calc(var(--d) * 0.82);
-    height: calc(var(--d) * 0.82);
-  }
   #touch [data-move='rush'].ready {
     color: var(--yellow);
     border-color: var(--yellow);
@@ -1245,11 +1235,6 @@ h3 {
   }
 }
 
-#dodge kbd.cooldown,
-#touch [data-move='a'].cooldown {
-  background: linear-gradient(to bottom, #161729bd var(--wait), #19637e 0);
-  border-color: #7eb5ca;
-}
 @media (orientation: portrait) and (max-width: 450px) {
   #trainingBox {
     width: min(88%, 300px);
@@ -2083,16 +2068,16 @@ h3 {
   }
 }
 @media (any-pointer: coarse), (max-width: 680px), (orientation: landscape) and (max-height: 520px) {
+  #touch button { font: 800 clamp(15px, 3.8vh, 22px)/1 Arena, sans-serif; }
   #touch [data-move='guard'] {
-    right: calc(4vw + var(--d) * 0.19);
-    bottom: calc(1.52 * var(--d));
+    right: calc(4vw + var(--d) * 1.18);
+    bottom: calc(1.12 * var(--d));
     border-color: #79e7ff;
   }
   #touch [data-move='rush'] {
-    right: calc(4vw + var(--d) * 2.32);
-    bottom: calc(0.48 * var(--d));
-    width: calc(0.9 * var(--d));
-    height: calc(0.9 * var(--d));
+    right: 4vw;
+    bottom: calc(1.55 * var(--d));
+    border-color: #efbc6599;
   }
   #change kbd {
     display: none;
@@ -2764,16 +2749,6 @@ h3 {
     font-size: 11px;
   }
 }
-@media (any-pointer: coarse), (max-width: 680px), (orientation: landscape) and (max-height: 520px) {
-  #touch [data-move='e'] {
-    right: calc(4vw + var(--d) * 2.4);
-    bottom: calc(1.53 * var(--d));
-    width: calc(0.9 * var(--d));
-    height: calc(0.9 * var(--d));
-    border-color: #ffa869;
-    color: #ffcf99;
-  }
-}
 @media (orientation: landscape) and (max-height: 480px) {
   #examples {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2834,23 +2809,13 @@ h3 {
 /* The live roster contains exactly two illustrated fighters. */
 #roster { grid-template-columns: repeat(2,minmax(0,1fr)); }
 
-/* Compact additional taekwondo-specific touch row, separate from core controls. */
-[data-tkd][hidden] { display: none !important; }
-@media (min-width: 681px) and (hover: hover) and (pointer: fine) {
-  .legend { flex-wrap: wrap; row-gap: 6px; }
-}
-@media (any-pointer: coarse), (max-width: 680px), (orientation: landscape) and (max-height: 520px) {
-  #touch #tkdTouch { display: flex; gap: 5px; right: 4vw; bottom: calc(2.48 * var(--d)); }
-  #touch #tkdTouch button { position: static; width: calc(.86 * var(--d)); height: calc(.86 * var(--d)); border-color: #77d6ff; font-size: calc(.29 * var(--d)); }
-  #touch #tkdTouch button small { font-size: clamp(9px, calc(.19 * var(--d)), 13px); }
-}
-@media (orientation: portrait) and (max-width: 610px) {
-  #arena:has(#tkdTouch:not([hidden])) #trainingBox {
-    bottom: calc(5vh + min(55vw, 282px));
-  }
-  #trainingBox button { flex-basis: 22%; padding-inline: 3px; }
-}
 @media (orientation: landscape) and (max-height: 520px) {
   #trainingBox button { flex-basis: 22%; }
   #examples button:nth-child(5) { grid-column: auto; flex-direction: column; }
 }
+
+#rotateGate { text-align: center; width: min(90vw, 420px); }
+#rotateGate::backdrop { background: #080d1b; }
+#rotateGate svg { width: 64px; height: 48px; fill: none; stroke: var(--yellow); stroke-width: 3; }
+#rotateGate h2 { font-size: clamp(20px, 5.5vw, 28px); margin: 14px 0 8px; }
+#rotateGate p { color: #cad6e5; line-height: 1.5; }

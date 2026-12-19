@@ -1,7 +1,7 @@
 import { restoreHistory, recordMatch, displayHistory, summarize, modes } from './records.js';
-import { roster, standardPair, activePair, notation } from './roster.js';
-import { makePicker, showPair, instructions } from './selection.js';
-import { Duel, LEVELS, HZ, DODGE_COOLDOWN } from './combat.js';
+import { roster, standardPair, activePair } from './roster.js';
+import { makePicker, showPair, instructions, inputLabels } from './selection.js';
+import { Duel, LEVELS, HZ } from './combat.js';
 import { RingView } from './view.js';
 import { Sound } from './sound.js';
 import { venueFor } from './venues.js';
@@ -62,14 +62,15 @@ let view,
   announcement = '',
   goFrames = 0,
   tipTimer;
-const dodgeIcons = [$('[data-move=a]'), $('#dodge kbd')];
+const portraitScreen = matchMedia('(orientation: portrait)');
+const rotateGate = $('#rotateGate');
 const buttons = new Set(),
   stick = { x: 0, z: 0, pointer: null },
   moves = [],
   callouts = all('.shout'),
   combos = all('.combo'),
   expire = [0, 0];
-const actionKeys = { KeyA: 'a', KeyS: 'p', KeyD: 'k', KeyE: 'e', KeyZ: 'z', KeyX: 'x', KeyC: 'c', Space: 'rush' };
+const actionKeys = { KeyS: 'p', KeyD: 'k', Space: 'rush' };
 const arrowVector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const touchPad = $('#pad');
 function note(msg) {
@@ -223,7 +224,7 @@ function effect(e, id, data) {
   if (e === 'hit' && id === game.active) {
     if (data.kind === 'vaultPlant') call(id, 'STEP!');
     $('#damage').textContent = game.player.total + ' 피해';
-    if (data.combo >= 3) call(id, 'COMBO!');
+    if (data.technique) call(id, data.technique);
   }
   if (e === 'rush') call(id, 'RUSH!');
   if (e === 'wall') call(id, 'WALL!');
@@ -329,13 +330,6 @@ function ui() {
         }
       });
     }
-    if (i === 0 && f.cooldown !== s.cooldown) {
-      for (const btn of dodgeIcons) {
-        btn.classList.toggle('cooldown', f.cooldown > 0);
-        btn.style.setProperty('--wait', (f.cooldown / DODGE_COOLDOWN) * 100 + '%');
-      }
-      s.cooldown = f.cooldown;
-    }
     if (f.hp !== s.previous) {
       s.hp.parentElement.setAttribute('aria-valuenow', f.hp);
       s.lag.style.transition = f.hp === 100 ? 'none' : '';
@@ -368,13 +362,10 @@ function ui() {
 }
 function keyLabel(code) {
   return {
-    KeyA: 'A',
     KeyW: 'W',
     KeyQ: 'Q',
     KeyS: 'S',
     KeyD: 'D',
-    KeyE: 'E',
-    KeyZ: 'Z', KeyX: 'X', KeyC: 'C',
     Space: 'SPACE',
     ArrowLeft: '←',
     ArrowRight: '→',
@@ -400,7 +391,7 @@ function clear() {
 }
 let starting = false;
 async function play(practice) {
-  if (starting) return;
+  if (starting || portraitScreen.matches) return;
   if (!view) view = new RingView($('#ring'), $('#fx'), $('#sky'));
   if (!view.illustration.ready) {
     starting = true;
@@ -409,6 +400,7 @@ async function play(practice) {
     starting = false;
     if (!ready) { note('캐릭터 그림을 불러오지 못했습니다. 새로고침해 주세요.'); return; }
   }
+  if (portraitScreen.matches) return;
   if (dialog.open) dialog.close();
   page = '';
   returnPage = '';
@@ -435,7 +427,7 @@ function resumeClock() {
   frame = requestAnimationFrame(loop);
 }
 function loop(now) {
-  if (page || !game) return;
+  if (page || !game || portraitScreen.matches) return;
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.11));
   last = now;
   const slowFinish = game.phase === 'end' && game.delay > 115 && game.cause !== 'TIME UP';
@@ -451,8 +443,7 @@ function loop(now) {
         command(demonstration.queue.shift(), true);
         demonstration.next += 10;
       }
-      const retreat = demonstration.retreat && game.player.state === 'attack' && game.player.move?.kind === 'front' && game.player.frame >= game.player.move.wind+7;
-      game.tick(retreat ? -Math.sin(game.player.yaw) : 0, retreat ? -Math.cos(game.player.yaw) : 0);
+      game.tick();
       if (
         progress > 10 &&
         !game.grapple &&
@@ -469,13 +460,12 @@ function loop(now) {
   if (!page) frame = requestAnimationFrame(loop);
 }
 function command(c, auto = false) {
-  if (!game || page || game.phase !== 'fight') return;
-  if (['z','x','c'].includes(c) && !roster[game.player.style].moves[c]) return;
+  if (!game || page || portraitScreen.matches || game.phase !== 'fight') return;
   if (demonstration && !auto) trainingReset();
   game.command(c);
   if (game.practice) {
     if (game.ticks - (moves.at(-1)?.t ?? 0) > 45) moves.length = 0;
-    moves.push({ key: { p: 'S', k: 'D', e: 'E', a: 'A', z: 'Z', x: 'X', c: 'C', rush: '필살기' }[c], t: game.ticks });
+    moves.push({ key: { p: '손', k: '발', rush: '필살기' }[c], t: game.ticks });
     if (moves.length > 4) moves.shift();
     $('#keys').textContent = moves.map((m) => m.key).join(' ');
   }
@@ -495,20 +485,18 @@ function dummy() {
 function showMoves() {
   if (!game?.practice || page) return;
   const c = roster[pair[0]];
-  const examples = [['p', '기본 ' + c.light], ['k', '기본 ' + c.heavy], ...(c.techniques || []), ...(c.techniques ? [['hitrun', '빠른 앞차기 후 이탈']] : []), ...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
-  if (game.venue.wall) examples.push(['epkp', '벽 반동 추가타']);
+  const examples = [['p', c.light], ['k', c.heavy], ...c.combos, ['rush', c.special]];
   const buttons = examples.map(([seq, name]) => {
     const b = document.createElement('button');
     const label = document.createElement('b');
-    label.textContent = seq === 'rush' ? 'RUSH' : seq === 'hitrun' ? 'D → 뒤로' : notation(seq);
+    label.textContent = seq === 'rush' ? 'RUSH' : inputLabels(seq);
     b.append(label, name);
     b.onclick = () => {
       back();
       trainingReset();
-      if (seq === 'epkp') game.startWallDrill();
       game.dummy = false;
       $('#dummy b').textContent = '대기';
-      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : seq === 'hitrun' ? ['k'] : [...seq], retreat: seq === 'hitrun', next: 6, speed: demoSpeed };
+      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6, speed: demoSpeed };
     };
     return b;
   });
@@ -603,7 +591,7 @@ function back() {
   if (game) resumeClock();
 }
 function pause() {
-  if (game && !page) openDialog('pause');
+  if (game && !page && !portraitScreen.matches) openDialog('pause');
 }
 $('#fight').onclick = () => play(false);
 $('#training').onclick = () => play(true);
@@ -630,7 +618,7 @@ dialog.onclick = (e) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey || $('#picker').open || $('#history').open || $('#venues').open) return;
+  if (portraitScreen.matches || e.metaKey || e.altKey || e.ctrlKey || $('#picker').open || $('#history').open || $('#venues').open) return;
   const code = e.code;
   if (code === 'KeyM' || code === 'KeyF') {
     if (!e.repeat) code === 'KeyM' ? audio() : fullscreen();
@@ -680,7 +668,21 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
+  else if (!portraitScreen.matches && game && !page) resumeClock();
 });
+function syncOrientation() {
+  if (portraitScreen.matches) {
+    cancelAnimationFrame(frame);
+    clear();
+    if (!rotateGate.open) rotateGate.showModal();
+  } else {
+    rotateGate.close();
+    if (game && !page && !document.hidden) resumeClock();
+  }
+}
+rotateGate.oncancel = (event) => event.preventDefault();
+portraitScreen.addEventListener('change', syncOrientation);
+syncOrientation();
 window.addEventListener('resize', () => {
   if (!view || !game) return;
   view.resize();

@@ -86,7 +86,7 @@ test('a broken guard admits the strike and keeps defense unavailable', () => {
 });
 test('judo crosses a held guard and deals damage only once at landing', () => {
   const d = train('seoyun', 'kangho');
-  d.command('k', 1);
+  d.attack(d.fighters[1], d.fighters[0], 'ppk');
   run(d, 26, true);
   assert.ok(d.grapple);
   assert.equal(d.player.hp, 100);
@@ -104,19 +104,19 @@ test('judo crosses a held guard and deals damage only once at landing', () => {
 test('throws can whiff, be dodged or be interrupted by a strike', () => {
   let g = train('kangho', 'rio');
   g.player.x = -3;
-  g.command('k');
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
   run(g, 74);
   assert.equal(g.fighters[1].hp, 100);
   g = train('rio', 'kangho');
-  g.command('k', 1);
+  g.attack(g.fighters[1], g.fighters[0], 'ppk');
   run(g, 11);
   g.command('a');
   run(g, 55);
   assert.equal(g.player.hp, 100);
   assert.ok(g.fighters[1].hp < 100);
   g = train('kangho', 'rio');
-  g.command('k');
-  run(g, 7);
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
+  run(g, 6);
   g.command('p', 1);
   run(g, 62);
   assert.equal(g.fighters[1].hp, 100);
@@ -124,13 +124,13 @@ test('throws can whiff, be dodged or be interrupted by a strike', () => {
 });
 test('simultaneous judo grips break, and resetting a lift cancels both participants', () => {
   const g = train('kangho', 'kangho');
-  g.command('k');
-  g.command('k', 1);
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
+  g.attack(g.fighters[1], g.fighters[0], 'ppk');
   run(g, 18);
   assert.ok(!g.grapple);
   assert.ok(g.fighters.every((f) => f.state === 'recover'));
   g.reset();
-  g.command('k');
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
   run(g, 33);
   assert.ok(g.grapple);
   g.reset();
@@ -141,7 +141,7 @@ test('a judo throw can reverse a ring out. A KO stays grounded', () => {
   const g = train('kangho', 'rio');
   g.player.x = -EDGE + 0.6;
   g.fighters[1].x = g.player.x + 1.2;
-  g.command('k');
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
   run(g, 38);
   assert.equal(g.cause, '');
   run(g, 27);
@@ -149,7 +149,7 @@ test('a judo throw can reverse a ring out. A KO stays grounded', () => {
   assert.equal(g.winner, 0);
   g.reset();
   g.fighters[1].hp = 10;
-  g.command('k');
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
   run(g, 68);
   assert.equal(g.cause, 'K.O.');
   assert.equal(g.fighters[1].grounded, true);
@@ -158,7 +158,7 @@ test('a judo throw can reverse a ring out. A KO stays grounded', () => {
 test('team members fight concurrently, never target an ally and can still act during another throw', () => {
   const g = match(['kangho', 'seoyun', 'rio', 'narin']);
   g.fighters.forEach((f) => (f.x = f.team ? 0.67 : -0.67));
-  g.command('k');
+  g.attack(g.fighters[0], g.fighters[1], 'ppk');
   run(g, 16);
   assert.ok(g.grapple);
   g.command('p', 2);
@@ -281,4 +281,35 @@ test('live selection contains exactly two distinct fighters and either can be pl
   assert.ok(!activePair(['seoyun','rio']));
   assert.ok(!activePair(resizeTeam(standardPair,2)));
   assert.throws(()=>selectActiveFighter(0,'rio'));
+});
+
+test('both selectable fighters chain the same three fast inputs into their own finishers', () => {
+  for (const pair of [standardPair, [...standardPair].reverse()]) {
+    const style = roster[pair[0]];
+    assert.deepEqual(style.combos.map(([seq]) => seq), ['pkk', 'pkp', 'ppk']);
+    for (const [seq, name] of style.combos) {
+      const hits = [];
+      const d = train(...pair, (event, id, data) => { if (event === 'hit') hits.push(data); });
+      for (const key of seq) d.command(key);
+      run(d, 120);
+      assert.equal(hits.length, 3);
+      assert.equal(hits[2].technique, name);
+      assert.equal(d.best, 3);
+    }
+  }
+});
+
+test('a fresh guard counters once while a continuously held guard only blocks', () => {
+  for (const pair of [standardPair, [...standardPair].reverse()]) {
+    for (const timed of [true, false]) {
+      const counters = [];
+      const d = train(...pair, (event, id) => { if (event === 'counter') counters.push(id); });
+      d.command('p', 1);
+      run(d, 6, !timed);
+      run(d, 65, true);
+      assert.deepEqual(counters, timed ? [0] : []);
+      assert.equal(d.player.hp, 100);
+      assert.equal(d.fighters[1].hp, timed ? 100 - roster[pair[0]].moves.counter.damage : 100);
+    }
+  }
 });

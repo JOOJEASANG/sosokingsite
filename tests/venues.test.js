@@ -118,7 +118,7 @@ test('a judo throw into the rail lands without dropping the defender through the
   const d = new Duel({ practice: true, venue: 'dojo', pair: ['kangho', 'rio'] });
   d.player.x = -d.edge + 0.65;
   d.fighters[1].x = d.player.x + 1.1;
-  d.command('k');
+  d.attack(d.fighters[0], d.fighters[1], 'ppk');
   for (let i = 0; i < 98; i++) {
     d.tick();
     assert.ok(d.fighters.every((f) => Math.hypot(f.x, f.z) < d.edge && !f.outside));

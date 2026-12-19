@@ -44,6 +44,13 @@
       </symbol>
       <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M15 2 4 14h7l-2 8 11-13h-7Z" /></symbol>
     </svg>
+    <dialog id="rotateGate" aria-labelledby="rotateTitle" aria-describedby="rotateHint">
+      <div class="panel">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><rect x="6" y="7" width="48" height="30" rx="5"/><path d="M46 19v6"/></svg>
+        <h2 id="rotateTitle">가로 화면으로 전환해 주세요</h2>
+        <p id="rotateHint">휴대폰을 돌리거나 브라우저 창을 가로로 넓혀 주세요.</p>
+      </div>
+    </dialog>
     <main id="menu">
       <div class="cover"></div>
       <div class="tint"></div>
@@ -186,23 +193,16 @@
         <span id="keys">S S D</span><span id="damage">0 피해</span>
       </aside>
       <div class="legend">
-        <span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 이동</span
-        ><span id="guardLabel"><kbd>W</kbd> 막기</span><span id="dodge"><kbd>A</kbd> 회피·반격</span
-        ><span><kbd>S</kbd> <span data-light></span></span><span><kbd>D</kbd> <span data-heavy></span></span
-        ><span><kbd>E</kbd> 띄우기</span><span data-tkd><kbd>Z</kbd> 뒤돌려차기</span><span data-tkd><kbd>X</kbd> 공중 옆차기</span><span data-tkd><kbd>C</kbd> 반동 회전</span><span id="space"><kbd>SPACE</kbd> 필살기</span
-        ><span><kbd>ESC</kbd> 일시 정지</span>
+        <span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 이동</span>
+        <span><kbd>W</kbd> 방어</span><span><kbd>S</kbd> 손</span><span><kbd>D</kbd> 발</span>
+        <span id="space"><kbd>SPACE</kbd> 필살기</span><span><kbd>ESC</kbd> 일시 정지</span>
       </div>
       <div id="touch">
         <div id="pad" aria-label="이동 조이스틱"><div></div></div>
-        <button data-move="guard">W<small>막기</small></button>
-        <button data-move="a">A<small>회피</small></button>
-        <button data-move="p">S<small data-light></small></button>
-        <button data-move="k">D<small data-heavy></small></button>
-        <button data-move="e">E<small>띄우기</small></button>
-        <div id="tkdTouch" data-tkd><button data-move="z">Z<small>뒤돌려</small></button><button data-move="x">X<small>공중 옆</small></button><button data-move="c">C<small>반동 회전</small></button></div>
-        <button data-move="rush">
-          <svg><use href="#i-bolt" /></svg><small>필살기</small>
-        </button>
+        <button data-move="guard">방어</button>
+        <button data-move="p">손</button>
+        <button data-move="k">발</button>
+        <button data-move="rush"><svg aria-hidden="true"><use href="#i-bolt" /></svg><small>필살기</small></button>
       </div>
     </main>
     <dialog id="venues" aria-labelledby="venueTitle">
@@ -232,8 +232,7 @@
               >8방향 이동
             </p>
             <p>
-              <span><kbd>A</kbd></span
-              >회피 · 반격
+              <span><kbd>W</kbd></span>방어 · 타이밍 반격
             </p>
             <p>
               <span><kbd>S</kbd></span
@@ -252,21 +251,14 @@
               >일시 정지
             </p>
           </div>
-          <p class="teamHelp"><kbd>W</kbd> 누르고 있으면 정면 막기</p>
-          <p class="teamHelp"><kbd>E</kbd> 띄우기　같은 방향을 빠르게 두 번 누르면 대시</p>
-          <p data-tkd class="teamHelp"><kbd>Z</kbd> 뒤돌려차기 · <kbd>X</kbd> 공중 옆차기 · <kbd>C</kbd> 가슴 밟고 회전차기. 앞차기 직후 뒤로 이동하면 빠르게 이탈합니다.</p>
+          <p class="teamHelp">같은 방향을 두 번 누르면 대시합니다.</p>
           <h3 id="comboTitle">추천 연속기</h3>
           <div class="moves combos"></div>
           <p id="advice"></p>
           <ul>
-            <li><b>E → S → D</b>로 공중 연속기를 사용하세요. 첫 타가 막히면 다음 기술이 연결되지 않습니다.</li>
             <li id="stageHelp"></li>
-            <li>
-              정면 막기는 피해를 막습니다. 방어 게이지가 다 닳으면 막기가 깨집니다. 타격 직전에 누르면 상대가 튕겨
-              나갑니다. 유도의 잡기는 회피하세요.
-            </li>
+            <li>방어를 누르고 있으면 정면 타격을 막습니다. 타격 직전에 누르면 자동으로 반격합니다. 잡기는 거리 밖으로 피하세요.</li>
             <li>한서윤과 오강호 중 조작할 선수를 선택합니다. 상대 체력을 소진시키거나 링 밖으로 밀어내세요. 60초 후에는 남은 체력으로 판정하며, 두 라운드를 먼저 이기면 승리합니다.</li>
-            <li>맞기 직전에 <b>A</b>를 누르면 피하면서 반격합니다.</li>
             <li>공격을 주고받아 <b>RUSH</b>를 채우면 필살기를 쓸 수 있습니다.</li>
           </ul>
           <p class="touchTip">
