@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as T from '../public/vendor/three.module.min.js';
 import { Duel, EDGE } from '../public/src/combat.js';
-import { FighterRig } from '../public/src/rig.js';
+import { selectCel, illustrationTransform } from '../public/src/illustration.js';
 import { venues, venueList, venueFor } from '../public/src/venues.js';
 import { lineup, resizeTeam, standardPair, notation } from '../public/src/roster.js';
 import { restoreHistory, recordMatch } from '../public/src/records.js';
@@ -154,22 +153,17 @@ test('dash requires two aligned taps within its window and stays inside the boun
   assert.equal(team.tap(1, 0), false);
 });
 
-test('the body and all the joints stay finite through rising strikes, landings and dashes', () => {
-  for (const id of lineup) {
-    const d = new Duel({ practice: true, pair: [id, id] });
-    const rigs = d.fighters.map((f) => new FighterRig(new T.Scene(), f.id, id));
+test('both available fighters always resolve a valid illustrated cel through air attacks and dashes', () => {
+  for (const id of standardPair) {
+    const d = new Duel({ practice:true, pair:id==='seoyun'?standardPair:[...standardPair].reverse() });
     for (const k of 'epk') d.command(k);
-    for (let i = 0; i < 137; i++) {
-      if (i === 107) {
-        d.tap(0, -1);
-        d.tap(0, -1);
-      }
+    for (let i=0;i<137;i++) {
+      if(i===107){d.tap(0,-1);d.tap(0,-1);}
       d.tick();
-      for (const f of d.fighters) {
-        const r = rigs[f.id];
-        r.pose(f, d.ticks);
-        r.group.updateMatrixWorld(true);
-        r.group.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
+      for(const f of d.fighters){
+        const cel=selectCel(f);
+        assert.ok(cel.index>=0&&cel.index<cel.rows*4);
+        assert.ok(Object.values(illustrationTransform(f,cel.name,d.ticks)).every(Number.isFinite));
       }
     }
   }

@@ -1,5 +1,5 @@
 import { restoreHistory, recordMatch, displayHistory, summarize, modes } from './records.js';
-import { roster, standardPair, resizeTeam, validPair, notation } from './roster.js';
+import { roster, standardPair, activePair, notation } from './roster.js';
 import { makePicker, showPair, instructions } from './selection.js';
 import { Duel, LEVELS, HZ, DODGE_COOLDOWN } from './combat.js';
 import { RingView } from './view.js';
@@ -25,20 +25,19 @@ const sides = all('.side'),
     energy: -1,
   }));
 const record = { wins: 0, losses: 0, streak: 0, current: 0, level: 1, audio: true };
-const illustrationMode = new URLSearchParams(location.search).get('illustration') === '1';
 let pair = standardPair.slice();
 let venue = venueFor('seoul');
 let demonstration = null,
   log = restoreHistory(),
   storageOK = true;
-const storeName = illustrationMode ? 'rushdown.illustration.v2' : 'rushdown.v1';
+const storeName = 'rushdown.v1';
 try {
-  const prev = JSON.parse(localStorage.getItem(storeName) || '{}');
+  const prev = JSON.parse(localStorage.getItem(storeName) || localStorage.getItem('rushdown.illustration.v2') || '{}');
   for (const k of Object.keys(record))
     if (Number.isSafeInteger(prev[k]) && prev[k] >= 0 && k !== 'audio') record[k] = prev[k];
   if (record.level > 2) record.level = 1;
   record.audio = prev.audio !== false;
-  if (!illustrationMode && validPair(prev.pair)) pair = prev.pair;
+  if (activePair(prev.pair)) pair = prev.pair;
   venue = venueFor(prev.venue);
   log = restoreHistory(prev.log, record);
 } catch {}
@@ -178,23 +177,7 @@ const pick = makePicker(
     else if (game) exit();
   },
 );
-$('#select').onclick = $('#swap').onclick = () => illustrationMode ? note('일러스트 시범: 한서윤 · 오강호 1대1 전용') : pick(pair);
-if (illustrationMode) {
-  $('#select .edit').firstChild.textContent = '일러스트 시범 ';
-  all('[data-size]').forEach(b => { b.disabled = b.dataset.size !== '1'; });
-}
-all('[data-size]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      const n = Number(b.dataset.size);
-      pair = resizeTeam(pair, n);
-      showPair(pair);
-      save();
-      sound.open();
-      sound.play('ui');
-      b.blur();
-    }),
-);
+$('#select').onclick = $('#swap').onclick = () => pick(pair);
 $('#openRecord').onclick = () => displayHistory(log, record, storageOK);
 $('#closeRecord').onclick = () => $('#history').close();
 $('#history').onclick = (e) => {
@@ -416,7 +399,7 @@ let starting = false;
 async function play(practice) {
   if (starting) return;
   if (!view) view = new RingView($('#ring'), $('#fx'), $('#sky'));
-  if (illustrationMode && !view.illustration.ready) {
+  if (!view.illustration.ready) {
     starting = true;
     note('일러스트 캐릭터 불러오는 중…');
     const ready = await view.illustration.loading;
@@ -453,7 +436,7 @@ function loop(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.11));
   last = now;
   const slowFinish = game.phase === 'end' && game.delay > 115 && game.cause !== 'TIME UP';
-  elapsed += dt * (demonstration ? 0.67 : slowFinish ? 0.63 : 1);
+  elapsed += dt * (demonstration ? demonstration.speed : slowFinish ? 0.63 : 1);
   const x = Number(buttons.has('ArrowRight')) - Number(buttons.has('ArrowLeft')) + stick.x;
   const z = Number(buttons.has('ArrowDown')) - Number(buttons.has('ArrowUp')) + stick.z;
   while (elapsed >= 1 / HZ && !page) {
@@ -507,7 +490,7 @@ function dummy() {
 function showMoves() {
   if (!game?.practice || page) return;
   const c = roster[pair[0]];
-  const examples = [...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
+  const examples = [['p', '기본 ' + c.light], ['k', '기본 ' + c.heavy], ...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
   if (game.venue.wall) examples.push(['epkp', '벽 반동 추가타']);
   const buttons = examples.map(([seq, name]) => {
     const b = document.createElement('button');
@@ -520,7 +503,7 @@ function showMoves() {
       if (seq === 'epkp') game.startWallDrill();
       game.dummy = false;
       $('#dummy b').textContent = '대기';
-      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6 };
+      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6, speed: seq.length === 1 ? 0.5 : 0.67 };
     };
     return b;
   });
@@ -595,7 +578,6 @@ function openDialog(kind) {
   $('#examples').hidden = !demo;
   $('#swap').hidden = !(result || (pause && game.practice));
   $('#swapVenue').hidden = $('#swap').hidden;
-  if (illustrationMode) $('#swap').hidden = true;
   $('#primary').textContent = demo ? '연습 계속하기' : help ? '확인' : pause ? '계속하기' : '다시 대전';
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -651,7 +633,7 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       play(false);
     }
-    if (code === 'KeyC' && !illustrationMode) pick(pair);
+    if (code === 'KeyC') pick(pair);
     if (code === 'KeyG') chooseVenue(venue.id);
     if (code === 'KeyP') play(true);
     if (code === 'KeyH') openDialog('help');

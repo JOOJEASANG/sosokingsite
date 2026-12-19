@@ -69,7 +69,9 @@ jobs:
           check_file "src/combat.js" src/combat.js
           check_file "style.css" style.css
           check_file "animation.html" animation.html
-          check_file "animation.css" animation.css
-          check_file "src/animation-rig.js" src/animation-rig.js
-          check_file "src/animation-lab.js" src/animation-lab.js
-          check_file "assets/fighters/seoyun-rig.webp" assets/fighters/seoyun-rig.webp
+          check_file "src/view.js" src/view.js
+          check_file "src/illustration.js" src/illustration.js
+          check_file "src/selection.js" src/selection.js
+          check_file "assets/fighters/seoyun-front-cel.webp" assets/fighters/seoyun-front-cel.webp
+          check_file "assets/fighters/seoyun-motion.webp" assets/fighters/seoyun-motion.webp
+          check_file "assets/fighters/kangho-motion.webp" assets/fighters/kangho-motion.webp

@@ -1,4 +1,4 @@
-import { lineup, roster, notation, assignSlot } from './roster.js';
+import { lineup, roster, notation, activeFighters, selectActiveFighter } from './roster.js';
 
 const $ = (selector) => document.querySelector(selector);
 const list = (selector) => [...document.querySelectorAll(selector)];
@@ -53,7 +53,7 @@ export function instructions(id) {
 export function makePicker(onSound, onConfirm) {
   const picker = $('#picker');
   let draft, team, selectors;
-  const cards = lineup.map((id, i) => {
+  const cards = activeFighters.map((id, i) => {
     const card = document.createElement('button');
     const image = document.createElement('i');
     image.className = 'portrait';
@@ -76,8 +76,8 @@ export function makePicker(onSound, onConfirm) {
       button.querySelector('b').textContent = roster[draft[i]].name;
     });
     cards.forEach((card, i) => {
-      const sides = draft.map((id, n) => (id === lineup[i] ? (n ? 'CPU' : '1P') : '')).filter(Boolean);
-      const slot = draft.indexOf(lineup[i]);
+      const sides = draft.map((id, n) => (id === activeFighters[i] ? (n ? 'CPU' : '1P') : '')).filter(Boolean);
+      const slot = draft.indexOf(activeFighters[i]);
       card.dataset.badge =
         draft.length === 2
           ? sides.join(' · ')
@@ -85,7 +85,7 @@ export function makePicker(onSound, onConfirm) {
             ? ''
             : (slot % 2 ? 'RED ' : 'BLUE ') + (1 + (slot >> 1));
       card.dataset.team = slot % 2 ? 'red' : 'blue';
-      card.setAttribute('aria-pressed', String(draft[team] === lineup[i]));
+      card.setAttribute('aria-pressed', String(draft[team] === activeFighters[i]));
     });
     const c = roster[draft[team]];
     $('.profile h3').textContent = c.name + ' · ' + c.art;
@@ -97,15 +97,15 @@ export function makePicker(onSound, onConfirm) {
   }
   function choose(i) {
     onSound();
-    draft = assignSlot(draft, team, lineup[i]);
+    draft = selectActiveFighter(team, activeFighters[i]);
     update();
   }
   picker.onkeydown = (e) => {
-    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 3, ArrowUp: -3 }[e.code];
-    if (delta || /^Digit[1-6]$/.test(e.code)) {
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 1, ArrowUp: -1 }[e.code];
+    if (delta || /^Digit[1-2]$/.test(e.code)) {
       e.preventDefault();
       const i = delta
-        ? (lineup.indexOf(draft[team]) + delta + lineup.length) % lineup.length
+        ? (activeFighters.indexOf(draft[team]) + delta + activeFighters.length) % activeFighters.length
         : Number(e.code.slice(-1)) - 1;
       choose(i);
       cards[i].focus();

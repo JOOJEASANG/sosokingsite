@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Duel, INTRO, EDGE } from '../public/src/combat.js';
-import { lineup, roster, resizeTeam, assignSlot, validPair, standardPair } from '../public/src/roster.js';
+import { lineup, roster, resizeTeam, assignSlot, validPair, standardPair, activePair, selectActiveFighter } from '../public/src/roster.js';
 import { restoreHistory, recordMatch, summarize } from '../public/src/records.js';
-import { FighterRig } from '../public/src/rig.js';
-import { addInk } from '../public/src/toon.js';
 import { Motion, blendAngle } from '../public/src/motion.js';
-import * as T from '../public/vendor/three.module.min.js';
 
 const run = (d, n, hold = false) => {
   for (let i = 0; i < n; i++) d.tick(0, 0, hold);
@@ -275,29 +272,13 @@ test('interpolation wraps angles via the shortest arc and respects freezes and r
   d.reset();
   assert.equal(motion.at(d, 0.4), d.fighters);
 });
-test('all six inked rigs stay finite through strikes, guards, spins, lifts and falls', () => {
-  const scene = new T.Scene();
-  for (const [id, key] of lineup.entries()) {
-    const rig = new FighterRig(scene, id, key);
-    addInk(rig.group);
-    const g = train(key, 'kangho');
-    for (const m of [...Object.values(roster[key].moves), null]) {
-      const f = g.player;
-      f.move = m;
-      f.state = m ? 'attack' : 'guard';
-      f.duration = m?.total || 20;
-      for (f.frame = 0; f.frame <= f.duration; f.frame += 3) {
-        rig.pose(f, f.frame);
-        rig.group.updateMatrixWorld(true);
-        rig.group.traverse((obj) => assert.ok(obj.matrixWorld.elements.every(Number.isFinite)));
-      }
-    }
-    g.reset();
-    g.command('k', 1);
-    for (let i = 0; i < 103; i++) {
-      g.tick();
-      rig.pose(g.player, g.ticks);
-      assert.ok(rig.headPoint.toArray().every(Number.isFinite));
-    }
-  }
+test('live selection contains exactly two distinct fighters and either can be player', () => {
+  assert.ok(activePair(['seoyun','kangho']));
+  assert.ok(activePair(['kangho','seoyun']));
+  assert.deepEqual(selectActiveFighter(0,'kangho'),['kangho','seoyun']);
+  assert.deepEqual(selectActiveFighter(1,'seoyun'),['kangho','seoyun']);
+  assert.ok(!activePair(['seoyun','seoyun']));
+  assert.ok(!activePair(['seoyun','rio']));
+  assert.ok(!activePair(resizeTeam(standardPair,2)));
+  assert.throws(()=>selectActiveFighter(0,'rio'));
 });

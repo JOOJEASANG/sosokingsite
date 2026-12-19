@@ -1,8 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
-import { addInk } from './toon.js';
 import { Motion } from './motion.js';
-import { IllustrationPreview } from './illustration.js';
-import { FighterRig } from './rig.js';
+import { IllustrationRenderer } from './illustration.js';
 import { runway, platform } from './stage.js';
 import { software } from './software.js';
 import { scenery } from './scenery.js';
@@ -31,8 +29,7 @@ export class RingView {
       this.renderer.setClearColor(0x000000, 0);
     }
     this.mode = context ? 'webgl' : 'canvas';
-    this.illustration = new IllustrationPreview(this.scene,
-      new URLSearchParams(location.search).get('illustration') === '1', Boolean(context));
+    this.illustration = new IllustrationRenderer(this.scene, Boolean(context));
     this.shadows = [];
     this.scene.add(new T.HemisphereLight(0xeef6ff, 0x8b9edc, 1.76));
     for (const [x, y, z, color, intensity] of [
@@ -45,7 +42,7 @@ export class RingView {
       l.position.set(x, y, z);
       this.scene.add(l);
     }
-    this.rigs = [];
+    this.pair = [];
     this.motion = new Motion();
     this.phase = 0;
     this.lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -77,38 +74,14 @@ export class RingView {
     this.hard = true;
   }
   setPair(pair) {
-    this.rigs.forEach((rig, i) => {
-      if (pair[i] === rig.style && rig.alt === (i === 1 && pair[0] === pair[1])) return;
-      this.scene.remove(rig.group);
-      const materials = new Set(),
-        geometries = new Set();
-      rig.group.traverse((obj) => {
-        if (obj.isMesh) {
-          geometries.add(obj.geometry);
-          materials.add(obj.material);
-        }
-      });
-      materials.forEach((m) => m.dispose());
-      geometries.forEach((g) => g.dispose());
-      this.rigs[i] = null;
-    });
-    this.shadows.forEach((s) => (s.visible = false));
-    this.rigs = pair.map((style, i) => {
-      if (this.rigs[i]) return this.rigs[i];
-      const alt = i === 1 && pair[0] === style;
-      const rig = new FighterRig(this.scene, i, style, alt);
-      if (this.renderer) addInk(rig.group);
-      rig.alt = alt;
-      return rig;
-    });
+    this.pair = pair.slice();
+    this.shadows.forEach(s => (s.visible = false));
     this.reset();
   }
   reset() {
     this.motion.reset();
-    this.rigs.forEach((r) => r.reset());
     this.hard = true;
     this.sparks = [];
-    this.paths = this.rigs.map(() => []);
     this.stamps = [];
     this.rays = null;
     this.shake = 0;
@@ -224,7 +197,7 @@ export class RingView {
   }
   draw(duel, dt, alpha = 1) {
     this.setVenue(duel.venue);
-    if (!this.rigs.length) this.setPair(duel.pair);
+    if (!this.pair.length) this.setPair(duel.pair);
     const fighters = this.motion.at(duel, alpha);
     const live = fighters.filter((f) => !f.ko || f.frame < 16);
     const tracked = live.length >= 2 ? live : fighters.filter((f) => !f.ko || f.frame < 128);
@@ -273,18 +246,15 @@ export class RingView {
     this.cam.updateMatrixWorld(true);
     scenery(this);
     this.sky.style.transform = 'translate3d(' + -this.look.x * 0.6 + '%, ' + -depth * 4 + '%,0)';
-    this.rigs.forEach((rig, i) => {
-      const f = fighters[i];
-      rig.group.visible = f.y > -0.72 && !(multi && f.ko && f.frame > 36);
-      if (rig.group.visible) rig.pose(f, this.motion.time);
+    fighters.forEach((f,i) => {
       const shade = this.shadows[i];
-      shade.visible = rig.group.visible && !f.outside;
+      shade.visible = f.y > -0.72 && !f.outside;
       shade.position.set(f.x, 0.013, f.z);
       shade.material.opacity = clamp(1 - f.y * 0.4, 0.15, 1);
     });
-    if (this.renderer) this.illustration.draw(duel, fighters, this.rigs, this.motion.time, () => this.renderer.render(this.scene, this.cam));
-    else this.illustration.draw(duel, fighters, this.rigs, this.motion.time,
-      () => software(this.canvas, this.floor, this.rigs, this.cam, fighters, duel.edge), this.canvas, this.cam);
+    if (this.renderer) this.illustration.draw(duel, fighters, this.motion.time, () => this.renderer.render(this.scene, this.cam));
+    else this.illustration.draw(duel, fighters, this.motion.time,
+      () => software(this.canvas, this.floor, this.cam, fighters, duel.edge), this.canvas, this.cam);
     const g = this.ctx;
     g.clearRect(0, 0, w, h);
     if (impact > 0.015) {
@@ -306,13 +276,11 @@ export class RingView {
       g.fillStyle = 'rgba(255,234,175,' + this.burst + ')';
       g.fillRect(0, 0, w, h);
     }
-    this.rigs.forEach((rig, i) => {
-      const f = fighters[i],
-        path = this.paths[i];
-      if (!rig.group.visible) return;
+    fighters.forEach((f, i) => {
+      if (f.y <= -0.72) return;
       const controlled = i === duel.active;
       const teamColor = tone[f.team];
-      const [px, py] = this.project(rig.headPoint);
+      const [px, py] = this.project(new T.Vector3(f.x, f.y + (f.style === 'kangho' ? 2.23 : 2.13), f.z));
       const [cx, cy] = this.project(new T.Vector3(f.x, 1.34 + f.y, f.z));
       const [gx, gy] = this.project(new T.Vector3(f.x, 0.03, f.z));
       const size = clamp(h / (this.pos.distanceTo(new T.Vector3(f.x, 0.85, f.z)) * 0.66), 32, 395);
@@ -371,36 +339,6 @@ export class RingView {
           g.fillRect(-21, -23, 42, 6);
           g.fillStyle = teamColor;
           g.fillRect(-20, -22, f.hp * 0.4, 4);
-        }
-        g.restore();
-      }
-      const move = f.move;
-      if (!this.lowMotion.matches && move && f.frame >= move.wind * 0.37 && f.frame <= move.wind + 3) {
-        if (!duel.freeze && path.last !== duel.ticks) {
-          path.unshift(this.project(rig.trailPoint));
-          path.last = duel.ticks;
-        }
-        path.splice(7);
-      } else if (!duel.freeze && path.last !== duel.ticks) {
-        path.pop();
-        path.last = duel.ticks;
-      }
-      if (path.length > 1) {
-        g.save();
-        g.lineCap = 'round';
-        g.globalCompositeOperation = 'lighter';
-        for (let j = 1; j < path.length; j++) {
-          g.beginPath();
-          g.moveTo(...path[j - 1]);
-          g.lineTo(...path[j]);
-          const weight = 1 - j / (path.length + 0.5);
-          g.strokeStyle = tone[i % 2];
-          g.globalAlpha = 0.58 * weight;
-          g.lineWidth = ((move?.power ? 34 : 19) * weight * h) / 800;
-          g.stroke();
-          g.strokeStyle = '#fff';
-          g.lineWidth *= 0.33;
-          g.stroke();
         }
         g.restore();
       }

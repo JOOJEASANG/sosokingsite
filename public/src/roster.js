@@ -204,6 +204,16 @@ for (const [id, [start, mid, end, name]] of Object.entries(airStyles)) {
 }
 export const lineup = Object.keys(roster);
 export const standardPair = ['seoyun', 'kangho'];
+// Only completed illustration fighters are selectable in the live build.
+export const activeFighters = Object.freeze([...standardPair]);
+export function activePair(ids) {
+  return Array.isArray(ids) && ids.length === 2 && ids.every(id => activeFighters.includes(id)) && ids[0] !== ids[1];
+}
+export function selectActiveFighter(index, style) {
+  if (![0,1].includes(index) || !activeFighters.includes(style)) throw new RangeError('Unavailable fighter');
+  const other = activeFighters.find(id => id !== style);
+  return index === 0 ? [style,other] : [other,style];
+}
 export function validPair(ids) {
   return (
     Array.isArray(ids) &&
