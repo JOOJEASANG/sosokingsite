@@ -72,6 +72,8 @@ function enter(f, state, duration = 0) {
   f.key = '';
   f.touched = false;
   f.linked = false;
+  f.plantChecked = false;
+  f.planted = false;
 }
 function target(f, o) {
   f.yaw = atan2(o.x - f.x, o.z - f.z);
@@ -227,9 +229,9 @@ export class Duel {
     this.emit('dash', f.id, { x, z });
   }
   command(key, id = this.active) {
-    if (this.phase !== 'fight' || !['p', 'k', 'e', 'a', 'rush'].includes(key)) return;
+    if (this.phase !== 'fight' || !['p', 'k', 'e', 'a', 'rush', 'z', 'x', 'c'].includes(key)) return;
     const f = this.fighters[id];
-    if (!f || f.ko || locked(f)) return;
+    if (!f || f.ko || locked(f) || (['z','x','c'].includes(key) && !roster[f.style].moves[key])) return;
     if (key === 'rush' && f.charge < 100) {
       this.emit('low', f.id);
       return;
@@ -243,6 +245,7 @@ export class Duel {
   attack(f, o, key) {
     const profile = roster[f.style];
     const m = profile.moves[key] || profile.air[key];
+    if (!m) return;
     enter(f, 'attack', m.total);
     target(f, o);
     f.manual = f.id === this.active;
@@ -315,7 +318,7 @@ export class Duel {
             ? ['p', 'k', 'pp', 'k']
             : lv === 1
               ? profile.plans
-              : profile.plans.filter((key) => key.length > 1);
+              : profile.plans.filter((key) => key.length > 1 || ['z','x','c'].includes(key));
         const plan =
           lv > 0 && d < 1.72 && this.random() < (lv === 2 ? 0.24 : 0.12)
             ? 'epk'
@@ -371,6 +374,11 @@ export class Duel {
     const length = max(1, hypot(dx, dz));
     dx /= length;
     dz /= length;
+    // A quick backward step can cancel only the late recovery of the basic front kick.
+    if (f.style === 'seoyun' && f.state === 'attack' && f.move.kind === 'front' &&
+        f.frame >= f.move.wind + 8 && !f.dashWait && dx * sin(f.yaw) + dz * cos(f.yaw) < -0.65 && !f.buffer.length) {
+      this.dash(f, dx, dz);
+    }
     let cmd = f.buffer[0]?.key;
     const link =
       f.state === 'attack' && f.linked && f.chase === o.id && o.y > 0 && roster[f.style].air[f.key + cmd];
@@ -419,8 +427,9 @@ export class Duel {
       slide(f, f.slipX, f.slipZ, 0.143 * cos((f.frame / 13) * 1.48));
     } else if (f.state === 'attack') {
       const m = f.move;
+      if (f.frame === m.jumpAt) f.vy = m.jumpSpeed;
       if (f.frame <= m.wind * 0.6) target(f, o);
-      if (f.frame <= m.wind && distance(f, o) > 0.9) {
+      if (f.frame <= m.wind && distance(f, o) > 0.9 && !(m.plantAt && f.frame > m.plantAt && !f.planted)) {
         const t = (f.frame + 1) / (m.wind + 1);
         slide(f, sin(f.yaw), cos(f.yaw), min(max(0, distance(f, o) - 0.9), (m.advance * 2 * t) / (m.wind + 1)));
       }
@@ -446,7 +455,9 @@ export class Duel {
   }
   contact(f, o) {
     const m = f.move;
-    if (f.state !== 'attack' || f.touched || f.frame < m.wind || f.frame > m.wind + 3) return null;
+    if (f.state !== 'attack' || f.touched) return null;
+    const planting = m.plantAt && !f.plantChecked && f.frame >= m.plantAt && f.frame <= m.plantAt + 2;
+    if (!planting && (f.frame < m.wind || f.frame > m.wind + 3 || (m.plantAt && !f.planted))) return null;
     if (m.air && (o.id !== f.chase || o.y <= 0.01)) return null;
     if (o.y > 0 && (o.airHits >= 2 || m.launch)) return null;
     const dx = o.x - f.x,
@@ -454,7 +465,11 @@ export class Duel {
       d = hypot(dx, dz);
     const dodgeWindow = o.state === 'slip' && o.frame <= 9 ? 0.26 : 0;
     if ((o.grounded && o.frame < 24) || (m.throwTicks && o.y > 0.08)) return null;
-    if (d > m.reach + dodgeWindow || dx * sin(f.yaw) + dz * cos(f.yaw) < d * 0.42) return null;
+    if (d > (planting ? 1.52 : m.reach) + dodgeWindow || dx * sin(f.yaw) + dz * cos(f.yaw) < d * 0.42) return null;
+    if (planting) {
+      f.plantChecked = true;
+      return { f, o, m: { ...m, kind: 'vaultPlant', damage: 4, push: 0.09, stun: 23, lift: 0, power: false }, x: dx / (d || 1), z: dz / (d || 1) };
+    }
     f.touched = true;
     return { f, o, m, x: dx / (d || 1), z: dz / (d || 1) };
   }
@@ -520,6 +535,10 @@ export class Duel {
         return;
       }
       this.emit('crack', o.id);
+    }
+    if (m.kind === 'vaultPlant' && f.state === 'attack' && f.move?.kind === 'vault') {
+      f.planted = true;
+      f.vy = 0.10;
     }
     const hurt = m.damage;
     if (o.y > 0) o.airHits++;

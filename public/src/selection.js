@@ -37,13 +37,14 @@ export function showPair(pair) {
 }
 export function instructions(id) {
   const player = roster[id];
+  for (const el of list('[data-tkd]')) el.hidden = id !== 'seoyun';
   for (const el of list('[data-light]')) el.textContent = player.light;
   for (const el of list('[data-heavy]')) el.textContent = player.heavy;
   $('#comboTitle').textContent = player.name + ' · ' + player.art + ' 연속기';
   $('#finishMove').textContent = player.special;
   $('#advice').textContent = player.tip;
   $('.combos').replaceChildren(
-    ...[...player.combos, ['epk', player.airName]].map(([key, name]) => {
+    ...[...(player.techniques || []), ...player.combos, ['epk', player.airName]].map(([key, name]) => {
       const p = document.createElement('p');
       p.append(keyStrip(key), name);
       return p;

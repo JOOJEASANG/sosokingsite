@@ -117,7 +117,7 @@
           <svg><use href="#i-trophy" /></svg>개인 기록 <strong><b id="wins">0</b>승 <b id="losses">0</b>패</strong
           ><i></i>최다 연승 <strong><b id="streak">0</b>회</strong><span>›</span>
         </button>
-        <span class="release">VER. 2.2</span>
+        <span class="release">VER. 2.3 · 60Hz</span>
       </footer>
     </main>
     <main id="arena" hidden>
@@ -181,7 +181,7 @@
       <div class="combo right"></div>
       <div id="banner" hidden><strong></strong><b></b></div>
       <aside id="trainingBox" hidden>
-        <button id="demo" aria-haspopup="dialog">기술 시범</button>
+        <button id="demo" aria-haspopup="dialog">기술 시범</button><button id="demoSpeed" title="기술 시범 재생 속도">1× 정상</button>
         <button id="dummy">상대 <b>대기</b></button><button id="reset">초기화 <kbd>R</kbd></button>
         <span id="keys">S S D</span><span id="damage">0 피해</span>
       </aside>
@@ -189,7 +189,7 @@
         <span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 이동</span
         ><span id="guardLabel"><kbd>W</kbd> 막기</span><span id="dodge"><kbd>A</kbd> 회피·반격</span
         ><span><kbd>S</kbd> <span data-light></span></span><span><kbd>D</kbd> <span data-heavy></span></span
-        ><span><kbd>E</kbd> 띄우기</span><span id="space"><kbd>SPACE</kbd> 필살기</span
+        ><span><kbd>E</kbd> 띄우기</span><span data-tkd><kbd>Z</kbd> 뒤돌려차기</span><span data-tkd><kbd>X</kbd> 공중 옆차기</span><span data-tkd><kbd>C</kbd> 반동 회전</span><span id="space"><kbd>SPACE</kbd> 필살기</span
         ><span><kbd>ESC</kbd> 일시 정지</span>
       </div>
       <div id="touch">
@@ -199,6 +199,7 @@
         <button data-move="p">S<small data-light></small></button>
         <button data-move="k">D<small data-heavy></small></button>
         <button data-move="e">E<small>띄우기</small></button>
+        <div id="tkdTouch" data-tkd><button data-move="z">Z<small>뒤돌려</small></button><button data-move="x">X<small>공중 옆</small></button><button data-move="c">C<small>반동 회전</small></button></div>
         <button data-move="rush">
           <svg><use href="#i-bolt" /></svg><small>필살기</small>
         </button>
@@ -253,6 +254,7 @@
           </div>
           <p class="teamHelp"><kbd>W</kbd> 누르고 있으면 정면 막기</p>
           <p class="teamHelp"><kbd>E</kbd> 띄우기　같은 방향을 빠르게 두 번 누르면 대시</p>
+          <p data-tkd class="teamHelp"><kbd>Z</kbd> 뒤돌려차기 · <kbd>X</kbd> 공중 옆차기 · <kbd>C</kbd> 가슴 밟고 회전차기. 앞차기 직후 뒤로 이동하면 빠르게 이탈합니다.</p>
           <h3 id="comboTitle">추천 연속기</h3>
           <div class="moves combos"></div>
           <p id="advice"></p>

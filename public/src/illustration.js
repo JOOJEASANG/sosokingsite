@@ -8,8 +8,11 @@ export const ILLUSTRATION_ATLASES = {
   kangho: 'assets/fighters/kangho-motion.webp',
 };
 export const FRONT_CEL_ATLAS = 'assets/fighters/seoyun-front-cel.webp';
+export const TKD_CEL_ATLASES = Object.freeze(Object.fromEntries(['spin','air','vault','step'].map(key=>[key,`assets/fighters/seoyun-${key}-cel.webp`])));
+const dedicated = {spin:'spin',jumpSide:'air',vault:'vault'};
+
 const WIDTH=640, HEIGHT=512, COLS=4, GROUND=12/HEIGHT;
-const kicks = new Set(['kick','axe','rise','round','front','spin','side','teep']);
+const kicks = new Set(['kick','axe','rise','round','front','spin','side','teep','jumpSide','vault']);
 export const FRAMES = {
   idle:0,stepA:1,stepB:2,guard:3,hit:4,down:5,
   handPrep:6,handContact:7,handRecover:8,heavyPrep:9,heavyContact:10,heavyRecover:11,
@@ -55,12 +58,41 @@ export function frontCelFrame(f){
   if(recovery>=.91)return 0;
   return 5+Math.min(2,Math.floor(recovery*3));
 }
+// 60 Hz simulation drives the drawing index. Contacts are pinned on
+// the exact active ticks; anticipation and recovery have independent timing.
+export function strikeCelFrame(f) {
+  const {kind,wind,total}=f.move, t=f.frame||0;
+  // Once an airborne attack touches the ground, show landing and guard,
+  // not another suspended pose. The simulation remains the authority.
+  if((kind==='jumpSide'||kind==='vault')&&t>f.move.jumpAt+8&&f.y<=0)return t<total-6?10:11;
+  if (kind==='vault') {
+    const plant=f.move.plantAt;
+    if(t<plant)return Math.min(3,Math.floor(4*clamp(t/plant)));
+    if(t<=plant+2)return 3;
+    if(t<wind)return 4+Math.min(2,Math.floor(3*clamp((t-plant-3)/Math.max(1,wind-plant-3))));
+    if(t<=wind+3)return 7;
+    return 8+Math.min(3,Math.floor(4*clamp((t-wind-4)/Math.max(1,total-wind-4))));
+  }
+  if(kind==='jumpSide'&&t<f.move.jumpAt)return t<2?0:1;
+  if(kind==='jumpSide'&&t<wind)return 2+Math.min(3,Math.floor(4*clamp((t-f.move.jumpAt)/Math.max(1,wind-f.move.jumpAt))));
+  if(t<wind) return Math.min(5,Math.floor(6*clamp(t/wind)));
+  if(t<=wind+3)return 6;
+  return 7+Math.min(4,Math.floor(5*clamp((t-wind-4)/Math.max(1,total-wind-4))));
+}
+export function footworkCelFrame(f) {
+  const dx=f.state==='dash'?f.dashX:f.slipX, dz=f.state==='dash'?f.dashZ:f.slipZ;
+  const retreat=(dx||0)*Math.sin(f.yaw||f.facing||0)+(dz||0)*Math.cos(f.yaw||f.facing||0)<-.25;
+  const progress=clamp((f.frame||0)/(f.duration||12));
+  return retreat ? [0,1,7,8,9,10,11][Math.min(6,Math.floor(progress*7))] : [0,1,2,3,4,5,6,7,11][Math.min(8,Math.floor(progress*9))];
+}
 export function selectCel(f){
   const name=illustrationFrame(f);
-  if(f.style==='seoyun'&&!f.grounded&&!f.ko&&f.state==='attack'&&f.move?.kind==='front')
-    return {key:'front',index:frontCelFrame(f),rows:2,name};
-  // Use the same neutral drawing as the new kick to reduce the transition pop.
-  if(f.style==='seoyun'&&name==='idle')return {key:'front',index:0,rows:2,name};
+  if(f.style==='seoyun'&&!f.grounded&&!f.ko) {
+    if(f.state==='attack'&&f.move?.kind==='front')return {key:'front',index:frontCelFrame(f),rows:2,name};
+    if(f.state==='attack'&&dedicated[f.move?.kind])return {key:dedicated[f.move.kind],index:strikeCelFrame(f),rows:3,name};
+    if(f.state==='dash'||f.state==='slip')return {key:'step',index:footworkCelFrame(f),rows:3,name};
+    if(name==='idle')return {key:'front',index:0,rows:2,name};
+  }
   return {key:'base',index:FRAMES[name],rows:3,name};
 }
 export function atlasFrame(name,right,rows=3){
@@ -73,7 +105,8 @@ export function atlasFrame(name,right,rows=3){
 export function illustrationTransform(f,name,time){
   const p=phase(f),active=Math.sin(Math.PI*p),baseHeight=f.style==='kangho'?2.23:2.13;
   let stretch=0,lean=0;
-  if(f.state==='slip'){stretch=-.065*active;lean=-.10*active;}
+  if(f.style==='seoyun' && (f.state==='dash'||f.state==='slip'||(f.state==='attack'&&(dedicated[f.move?.kind]||f.move?.kind==='front')))){}
+  else if(f.state==='slip'){stretch=-.065*active;lean=-.10*active;}
   else if(f.state==='dash'||(f.state==='free'&&f.speed>.08)){stretch=.012*Math.sin(2*(f.stride||0));lean=.035;}
   else if(f.state==='attack'&&!(f.style==='seoyun'&&f.move?.kind==='front')){stretch=.018*active;lean=.04*active;}
   else if(f.state==='thrown'){lean=clamp((f.pitch||0)*.45,-.8,1.15);}
@@ -91,8 +124,9 @@ export class IllustrationRenderer{
       const material=new T.SpriteMaterial({transparent:true,alphaTest:.035,depthWrite:false,toneMapped:false});
       const sprite=new T.Sprite(material);sprite.visible=false;if(webgl)scene.add(sprite);
       const actor=this.actors[style]={material,sprite,right:true,base:null,front:null};
-      const [base,front]=await Promise.all([load(path),style==='seoyun'?load(FRONT_CEL_ATLAS):Promise.resolve(null)]);
-      actor.base=base;actor.front=front;return Boolean(base&&(style!=='seoyun'||front));
+      const assets={base:path,...(style==='seoyun'?{front:FRONT_CEL_ATLAS,...TKD_CEL_ATLASES}:{})};
+      const entries=await Promise.all(Object.entries(assets).map(async([key,url])=>[key,await load(url)]));
+      Object.assign(actor,Object.fromEntries(entries));return entries.every(([,texture])=>Boolean(texture));
     });
     this.loading=Promise.all(actors).then(results=>(this.ready=results.every(Boolean)));
   }

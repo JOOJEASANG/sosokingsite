@@ -27,6 +27,7 @@ const sides = all('.side'),
 const record = { wins: 0, losses: 0, streak: 0, current: 0, level: 1, audio: true };
 let pair = standardPair.slice();
 let venue = venueFor('seoul');
+let demoSpeed = 1;
 let demonstration = null,
   log = restoreHistory(),
   storageOK = true;
@@ -68,7 +69,7 @@ const buttons = new Set(),
   callouts = all('.shout'),
   combos = all('.combo'),
   expire = [0, 0];
-const actionKeys = { KeyA: 'a', KeyS: 'p', KeyD: 'k', KeyE: 'e', Space: 'rush' };
+const actionKeys = { KeyA: 'a', KeyS: 'p', KeyD: 'k', KeyE: 'e', KeyZ: 'z', KeyX: 'x', KeyC: 'c', Space: 'rush' };
 const arrowVector = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const touchPad = $('#pad');
 function note(msg) {
@@ -220,6 +221,7 @@ function effect(e, id, data) {
   }
   if (e === 'go') goFrames = 29;
   if (e === 'hit' && id === game.active) {
+    if (data.kind === 'vaultPlant') call(id, 'STEP!');
     $('#damage').textContent = game.player.total + ' 피해';
     if (data.combo >= 3) call(id, 'COMBO!');
   }
@@ -372,6 +374,7 @@ function keyLabel(code) {
     KeyS: 'S',
     KeyD: 'D',
     KeyE: 'E',
+    KeyZ: 'Z', KeyX: 'X', KeyC: 'C',
     Space: 'SPACE',
     ArrowLeft: '←',
     ArrowRight: '→',
@@ -448,7 +451,8 @@ function loop(now) {
         command(demonstration.queue.shift(), true);
         demonstration.next += 10;
       }
-      game.tick();
+      const retreat = demonstration.retreat && game.player.state === 'attack' && game.player.move?.kind === 'front' && game.player.frame >= game.player.move.wind+7;
+      game.tick(retreat ? -Math.sin(game.player.yaw) : 0, retreat ? -Math.cos(game.player.yaw) : 0);
       if (
         progress > 10 &&
         !game.grapple &&
@@ -466,11 +470,12 @@ function loop(now) {
 }
 function command(c, auto = false) {
   if (!game || page || game.phase !== 'fight') return;
+  if (['z','x','c'].includes(c) && !roster[game.player.style].moves[c]) return;
   if (demonstration && !auto) trainingReset();
   game.command(c);
   if (game.practice) {
     if (game.ticks - (moves.at(-1)?.t ?? 0) > 45) moves.length = 0;
-    moves.push({ key: { p: 'S', k: 'D', e: 'E', a: 'A', rush: '필살기' }[c], t: game.ticks });
+    moves.push({ key: { p: 'S', k: 'D', e: 'E', a: 'A', z: 'Z', x: 'X', c: 'C', rush: '필살기' }[c], t: game.ticks });
     if (moves.length > 4) moves.shift();
     $('#keys').textContent = moves.map((m) => m.key).join(' ');
   }
@@ -490,12 +495,12 @@ function dummy() {
 function showMoves() {
   if (!game?.practice || page) return;
   const c = roster[pair[0]];
-  const examples = [['p', '기본 ' + c.light], ['k', '기본 ' + c.heavy], ...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
+  const examples = [['p', '기본 ' + c.light], ['k', '기본 ' + c.heavy], ...(c.techniques || []), ...(c.techniques ? [['hitrun', '빠른 앞차기 후 이탈']] : []), ...c.combos, ['epk', '공중 연속기'], ['rush', c.special]];
   if (game.venue.wall) examples.push(['epkp', '벽 반동 추가타']);
   const buttons = examples.map(([seq, name]) => {
     const b = document.createElement('button');
     const label = document.createElement('b');
-    label.textContent = seq === 'rush' ? 'RUSH' : notation(seq);
+    label.textContent = seq === 'rush' ? 'RUSH' : seq === 'hitrun' ? 'D → 뒤로' : notation(seq);
     b.append(label, name);
     b.onclick = () => {
       back();
@@ -503,7 +508,7 @@ function showMoves() {
       if (seq === 'epkp') game.startWallDrill();
       game.dummy = false;
       $('#dummy b').textContent = '대기';
-      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6, speed: seq.length === 1 ? 0.5 : 0.67 };
+      demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : seq === 'hitrun' ? ['k'] : [...seq], retreat: seq === 'hitrun', next: 6, speed: demoSpeed };
     };
     return b;
   });
@@ -541,7 +546,7 @@ function openDialog(kind) {
           ? '최종 승리'
           : '최종 패배';
   $('#detail').textContent = demo
-    ? roster[pair[0]].name + ' · 기술을 고르면 처음 위치에서 느리게 보여 드립니다.'
+    ? roster[pair[0]].name + ' · 기술을 고르면 처음 위치에서 시범을 보여 드립니다.'
     : help
       ? ''
       : pause
@@ -611,6 +616,11 @@ $('#again').onclick = () => play(game.practice);
 $('#reset').onclick = trainingReset;
 $('#dummy').onclick = dummy;
 $('#demo').onclick = showMoves;
+$('#demoSpeed').onclick = () => {
+  demoSpeed = demoSpeed === 1 ? 0.5 : 1;
+  $('#demoSpeed').textContent = demoSpeed === 1 ? '1× 정상' : '0.5× 느리게';
+  if (demonstration) demonstration.speed = demoSpeed;
+};
 dialog.oncancel = (e) => {
   e.preventDefault();
   back();

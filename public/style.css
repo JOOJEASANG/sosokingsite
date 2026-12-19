@@ -2833,3 +2833,24 @@ h3 {
 
 /* The live roster contains exactly two illustrated fighters. */
 #roster { grid-template-columns: repeat(2,minmax(0,1fr)); }
+
+/* Compact additional taekwondo-specific touch row, separate from core controls. */
+[data-tkd][hidden] { display: none !important; }
+@media (min-width: 681px) and (hover: hover) and (pointer: fine) {
+  .legend { flex-wrap: wrap; row-gap: 6px; }
+}
+@media (any-pointer: coarse), (max-width: 680px), (orientation: landscape) and (max-height: 520px) {
+  #touch #tkdTouch { display: flex; gap: 5px; right: 4vw; bottom: calc(2.48 * var(--d)); }
+  #touch #tkdTouch button { position: static; width: calc(.86 * var(--d)); height: calc(.86 * var(--d)); border-color: #77d6ff; font-size: calc(.29 * var(--d)); }
+  #touch #tkdTouch button small { font-size: clamp(9px, calc(.19 * var(--d)), 13px); }
+}
+@media (orientation: portrait) and (max-width: 610px) {
+  #arena:has(#tkdTouch:not([hidden])) #trainingBox {
+    bottom: calc(5vh + min(55vw, 282px));
+  }
+  #trainingBox button { flex-basis: 22%; padding-inline: 3px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #trainingBox button { flex-basis: 22%; }
+  #examples button:nth-child(5) { grid-column: auto; flex-direction: column; }
+}

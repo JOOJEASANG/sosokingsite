@@ -75,3 +75,7 @@ jobs:
           check_file "assets/fighters/seoyun-front-cel.webp" assets/fighters/seoyun-front-cel.webp
           check_file "assets/fighters/seoyun-motion.webp" assets/fighters/seoyun-motion.webp
           check_file "assets/fighters/kangho-motion.webp" assets/fighters/kangho-motion.webp
+          check_file "assets/fighters/seoyun-spin-cel.webp" assets/fighters/seoyun-spin-cel.webp
+          check_file "assets/fighters/seoyun-air-cel.webp" assets/fighters/seoyun-air-cel.webp
+          check_file "assets/fighters/seoyun-vault-cel.webp" assets/fighters/seoyun-vault-cel.webp
+          check_file "assets/fighters/seoyun-step-cel.webp" assets/fighters/seoyun-step-cel.webp

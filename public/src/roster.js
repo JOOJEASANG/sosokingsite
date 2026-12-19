@@ -33,7 +33,10 @@ const tkd = {
   ...MOVES,
   p: move('jab', 8, 22, 1.37, 0.38, 5, 0.15, 15),
   pp: move('cross', 9, 24, 1.49, 0.41, 6, 0.22, 19),
-  k: move('front', 12, 31, 1.93, 0.31, 7, 0.29, 20),
+  k: move('front', 10, 27, 1.93, 0.35, 7, 0.29, 20),
+  z: move('spin', 17, 43, 2.13, 0.58, 15, 1.35, 25, 0.055, true),
+  x: { ...move('jumpSide', 19, 46, 2.15, 1.12, 13, 1.26, 24, 0.05, true), jumpAt: 5, jumpSpeed: 0.125 },
+  c: { ...move('vault', 33, 60, 2.12, 0.99, 16, 1.6, 26, 0.075, true), jumpAt: 4, jumpSpeed: 0.11, plantAt: 14 },
   kk: move('round', 13, 34, 2.01, 0.49, 8, 0.31, 24),
   kkk: move('spin', 18, 45, 2.05, 0.61, 13, 1.82, 26, 0.066, true),
   pk: move('round', 11, 29, 1.88, 0.47, 9, 0.32, 19, 0.075),
@@ -106,15 +109,16 @@ export const roster = {
     light: '지르기',
     heavy: '발차기',
     special: '뛰어 뒤후려차기',
-    tip: '한 걸음 떨어져 발차기를 세 번 이어 보세요.',
+    tip: '앞차기 후 뒤로 빠지세요. Z 뒤돌려차기 · X 공중 옆차기 · C 반동 회전차기.',
+    techniques: [['z', '뒤돌려차기'], ['x', '공중 옆차기'], ['c', '가슴 밟고 회전차기']],
     combos: [
       ['kkk', '삼단 돌려차기'],
       ['ppk', '뒤로 밀어차기'],
     ],
     moves: tkd,
-    pace: 0.081,
+    pace: 0.093,
     range: 1.95,
-    plans: ['kkk', 'kk', 'ppk', 'k', 'pkk', 'kp'],
+    plans: ['kkk', 'kk', 'ppk', 'k', 'pkk', 'kp', 'z', 'x', 'c'],
   },
   kangho: {
     name: '오강호',
@@ -222,7 +226,7 @@ export function validPair(ids) {
     (ids.length === 2 || new Set(ids).size === ids.length)
   );
 }
-export const notation = (key) => [...key].map((c) => (c === 'p' ? 'S' : c === 'e' ? 'E' : 'D')).join(' ');
+export const notation = (key) => [...key].map((c) => ({p:'S',e:'E',k:'D',z:'Z',x:'X',c:'C'}[c] || c.toUpperCase())).join(' ');
 
 // Slots alternate Blue, Red. Preserve an existing order when resizing,
 // automatically resolving a mirror match if the player starts a team game.
