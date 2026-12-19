@@ -154,3 +154,54 @@ test('seeded match can be replayed independently of render speed', () => {
     }
   assert.deepEqual(a.fighters, b.fighters);
 });
+
+test('Seoyun scores the front-kick spacing bonus only on a clean outer-range contact', () => {
+  for (const [gap, mode, damage] of [[1.5, 'idle', 7], [2.12, 'idle', 9], [2.12, 'guard', 0], [3, 'idle', 0]]) {
+    const events = [];
+    const d = new Duel({pair:['seoyun','kangho'], practice:true, emit:(...event) => events.push(event)});
+    d.dummy = mode;
+    d.player.x = 0;
+    d.fighters[1].x = gap;
+    d.command('k');
+    advance(d, 50);
+    assert.equal(100 - d.fighters[1].hp, damage);
+    assert.equal(events.filter(([name]) => name === 'whiff').length, gap === 3 ? 1 : 0);
+    assert.equal(events.some(([name,, data]) => name === 'hit' && data.tip), damage === 9);
+  }
+});
+
+test('a recovery punish is decided at contact, capped at +2 and preserved through a throw', () => {
+  for (const [style, key, gap] of [['seoyun','k',2.12], ['kangho','ppk',1.15]]) {
+    const hits = [];
+    const opponent = style === 'seoyun' ? 'kangho' : 'seoyun';
+    const d = new Duel({pair:[style,opponent], practice:true, emit:(name,id,data) => {
+      if (name === 'hit' && id === 0) hits.push(data);
+    }});
+    const [a,b] = d.fighters;
+    b.x = 4;
+    b.charge = 100;
+    d.command('rush',1);
+    advance(d, b.style === 'seoyun' ? 24 : 21);
+    a.x = b.x - gap;
+    d.attack(a,b,key);
+    const expected = a.move.damage + 2;
+    advance(d,90);
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].punish,true);
+    assert.equal(hits[0].tip,style==='seoyun');
+    assert.equal(hits[0].damage,expected);
+  }
+});
+
+test('Kangho can finish a blocked hand string with a guard throw', () => {
+  const events = [];
+  const d = new Duel({pair:['kangho','seoyun'], practice:true, emit:(...event) => events.push(event)});
+  d.dummy = 'guard';
+  for (const key of 'ppk') d.command(key);
+  advance(d,115);
+  assert.equal(events.filter(([e]) => e === 'block').length, 2);
+  const hits = events.filter(([e]) => e === 'hit');
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0][2].guardThrow, true);
+  assert.equal(hits[0][2].damage, 19);
+});

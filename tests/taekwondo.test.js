@@ -41,7 +41,7 @@ test('chest-step attack has two separate contacts only after the first lands',()
   assert.equal(selectCel(samples.find(f=>f.move?.kind==='vault' && f.frame===14)).index,3);
   const miss=run('c',d=>{d.player.x=-4;d.fighters[1].x=2;});
   assert.deepEqual(miss.hits,[]);
-  const blocked=run('c',d=>{d.dummy=true;d.ai=()=>[0,0];d.fighters[1].guardUntil=200;});
+  const blocked=run('c',d=>{d.dummy='guard';});
   assert.deepEqual(blocked.hits,[]);
 });
 test('front kick recovery can be cancelled by moving away but not during windup',()=>{

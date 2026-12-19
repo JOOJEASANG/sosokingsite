@@ -32,6 +32,14 @@ def check_match(browser, mobile):
         for key in ("s", "d", "d"):
             page.keyboard.press(key)
     expect(page.locator("#damage")).to_have_text("25 피해")
+    page.locator("#dummy").click()
+    page.locator("#dummy").click()
+    expect(page.locator("#dummy b")).to_have_text("방어")
+    if mobile:
+        page.locator('[data-move="k"]').tap()
+    else:
+        page.keyboard.press("d")
+    expect(page.locator("#damage")).to_have_text("방어됨")
     page.locator("#pause").click()
     page.locator("#home").click()
     page.locator("#select").click()

@@ -54,14 +54,18 @@ export class Sound {
     node.start(now);
     node.stop(now + length + 0.01);
   }
-  play(event, big = false) {
+  play(event, big = false, kind) {
     if (!this.ctx || !this.enabled) return;
     const t = this.tone.bind(this);
     if (event === 'ui') {
       t(490, 810, 0.115, 0.25, 'triangle');
       t(970, 1120, 0.1, 0.12, 'sine', 0.044);
     }
-    if (event === 'swing') t(1100, 120, 0.15, 0.36, 'noise');
+    if (event === 'swing') {
+      if (kind === 'grip') t(830, 380, 0.09, 0.16, 'noise');
+      else if (['spin', 'jumpSide', 'round', 'front', 'sweep'].includes(kind)) t(1600, 160, 0.18, 0.34, 'noise');
+      else t(1100, 270, 0.09, 0.28, 'noise');
+    }
     if (event === 'dash') t(2300, 130, 0.17, 0.32, 'noise');
     if (event === 'wall') {
       t(165, 48, 0.41, 0.81);
@@ -84,7 +88,8 @@ export class Sound {
       t(184, 36, big ? 0.36 : 0.23, 0.9);
       t(big ? 2100 : 3300, 190, big ? 0.39 : 0.21, 0.8, 'noise');
       t(510, 80, 0.087, 0.41, 'triangle');
-      if (big) t(106, 42, 0.47, 0.65, 'sine', 0.05);
+      if (kind === 'grip') t(84, 32, 0.31, 0.7, 'sine');
+      else if (big) t(106, 42, 0.47, 0.65, 'sine', 0.05);
     }
     if (event === 'rush' || event === 'counter') {
       t(120, 1460, 0.42, 0.57, 'noise');

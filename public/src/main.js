@@ -226,6 +226,13 @@ function effect(e, id, data) {
     $('#damage').textContent = game.player.total + ' 피해';
     if (data.technique) call(id, data.technique);
   }
+  if (game.practice && e === 'whiff' && id === game.active) $('#damage').textContent = '빗나감';
+  if (game.practice && (e === 'block' || e === 'perfect') && id !== game.active) $('#damage').textContent = '방어됨';
+  if (e === 'hit') {
+    if (data.punish) call(id, '빈틈 포착 +2');
+    else if (data.tip) call(id, '발끝 적중 +2');
+    else if (data.guardThrow) call(id, '가드 잡기');
+  }
   if (e === 'rush') call(id, 'RUSH!');
   if (e === 'wall') call(id, 'WALL!');
   if (e === 'hit' && data.air && data.power) call(id, 'AIR COMBO!');
@@ -252,7 +259,7 @@ function effect(e, id, data) {
     save();
     openDialog('result');
   }
-  sound.play(e, e === 'result' ? id === 0 : data?.power);
+  sound.play(e, e === 'result' ? id === 0 : data?.power, typeof data === 'string' ? data : data?.kind);
   view.event(e, id, data, game);
 }
 function call(id, str) {
@@ -479,8 +486,9 @@ function trainingReset() {
 function dummy() {
   if (!game?.practice || page) return;
   trainingReset();
-  game.dummy = !game.dummy;
-  $('#dummy b').textContent = game.dummy ? '공격' : '대기';
+  const modes = ['idle', 'attack', 'guard'];
+  game.dummy = modes[(modes.indexOf(game.dummy) + 1) % modes.length];
+  $('#dummy b').textContent = { idle: '대기', attack: '공격', guard: '방어' }[game.dummy];
 }
 function showMoves() {
   if (!game?.practice || page) return;
@@ -494,7 +502,7 @@ function showMoves() {
     b.onclick = () => {
       back();
       trainingReset();
-      game.dummy = false;
+      game.dummy = 'idle';
       $('#dummy b').textContent = '대기';
       demonstration = { start: game.ticks, queue: seq === 'rush' ? ['rush'] : [...seq], next: 6, speed: demoSpeed };
     };
