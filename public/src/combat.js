@@ -122,7 +122,7 @@ export class Duel {
     this.round = 1;
     this.best = 0;
     this.ticks = 0;
-    this.dummy = false;
+    this.dummy = 'idle';
     this.reset();
   }
   random() {
@@ -270,7 +270,10 @@ export class Duel {
       az = (o.z - f.z) / (d || 1);
     let x = 0,
       z = 0;
-    if (this.practice && !this.dummy) return [0, 0];
+    if (this.practice && this.dummy !== 'attack') {
+      if (this.dummy === 'guard') f.guardUntil = this.ticks + 1;
+      return [0, 0];
+    }
     const simple = activeFighters.includes(f.style);
     if (f.state === 'hit') {
       f.aiPlan = '';
@@ -313,9 +316,17 @@ export class Duel {
       this.dash(f, ax, az);
       return [0, 0];
     }
-    if (d < profile.range && f.aiWait <= 0) {
+    // At kicking distance, Seoyun can stop outside punching range.
+    const kick = profile.moves.k;
+    const atTip = lv > 0 && kick.tipRange && d >= kick.tipRange + kick.advance && d <= kick.reach + kick.advance;
+    if ((atTip || d < profile.range) && f.aiWait <= 0) {
       if (f.charge >= 100 && this.random() < 0.74) this.command('rush', f.id);
-      else {
+      else if (atTip) this.command('k', f.id);
+      else if (lv > 0 && profile.moves.ppk?.throwTicks && o.state === 'guard' && o.frame >= 12 &&
+          this.random() < (lv === 2 ? 0.8 : 0.55)) {
+        f.aiPlan = 'pk';
+        this.command('p', f.id);
+      } else {
         const plans =
           lv === 0
             ? ['p', 'k', 'pp', 'k']
@@ -438,6 +449,7 @@ export class Duel {
         const t = (f.frame + 1) / (m.wind + 1);
         slide(f, sin(f.yaw), cos(f.yaw), min(max(0, distance(f, o) - 0.9), (m.advance * 2 * t) / (m.wind + 1)));
       }
+      if (f.frame === m.wind + 4 && !f.touched && !f.plantChecked) this.emit('whiff', f.id);
       if (f.frame === m.wind - 4) this.emit('swing', f.id, m.kind);
     }
     f.x += f.vx;
@@ -476,9 +488,12 @@ export class Duel {
       return { f, o, m: { ...m, kind: 'vaultPlant', damage: 4, push: 0.09, stun: 23, lift: 0, power: false }, x: dx / (d || 1), z: dz / (d || 1) };
     }
     f.touched = true;
-    return { f, o, m, x: dx / (d || 1), z: dz / (d || 1) };
+    // Capture both poses at contact, before a simultaneous strike can change either one.
+    const punish = o.state === 'attack' && !o.touched && !o.plantChecked && o.frame > o.move.wind + 3;
+    const tip = m.tipRange !== undefined && d >= m.tipRange;
+    return { f, o, m, x: dx / (d || 1), z: dz / (d || 1), punish, tip };
   }
-  hit({ f, o, m, x, z }, landing = false) {
+  hit({ f, o, m, x, z, punish = false, tip = false, guardThrow = false }, landing = false) {
     if (o.state === 'slip' && o.frame <= 13) {
       if (o.frame <= 9) {
         this.attack(o, f, 'counter');
@@ -495,6 +510,8 @@ export class Duel {
         m,
         x,
         z,
+        punish,
+        guardThrow: o.state === 'guard',
         distance: distance(f, o),
         heading: atan2(x, z),
         side: f.team ? -1 : 1,
@@ -551,7 +568,7 @@ export class Duel {
       f.planted = true;
       f.vy = 0.10;
     }
-    const hurt = m.damage;
+    const hurt = m.damage + (punish || tip ? 2 : 0);
     if (o.y > 0) o.airHits++;
     o.lastHit = { id: f.id, manual: f.manual };
     if (f.manual) {
@@ -593,6 +610,9 @@ export class Duel {
       x,
       z,
       damage: hurt,
+      punish,
+      tip,
+      guardThrow,
       combo: f.combo,
       launch: !!m.launch,
       air: !!m.air,
@@ -618,7 +638,7 @@ export class Duel {
     o.pitch = Math.PI * (0.43 * turn + 0.52 * lift + 0.55 * drop);
     if (t < 1) return true;
     enter(f, 'recover', 18);
-    this.hit({ f, o, m, x: -x, z: -z }, true);
+    this.hit({ f, o, m, x: -x, z: -z, punish: grip.punish, guardThrow: grip.guardThrow }, true);
     o.aiWait = 12;
     return false;
   }

@@ -198,7 +198,10 @@ export class RingView {
         color: i % 3 ? color : '#fffde2',
       });
     }
-    if (name !== 'slip') this.sparks.push({ x: xy[0], y: xy[1], ring: true, color, ttl: 14, age: 0, amp });
+    if (hit && detail.kind === 'grip' && !this.lowMotion.matches) {
+      const [x, y] = this.project(new T.Vector3(f.x, 0.025, f.z));
+      this.sparks.push({ x, y, floor: true, color: '#ffce97', ttl: 17, age: 0 });
+    } else if (name !== 'slip') this.sparks.push({ x: xy[0], y: xy[1], ring: true, color, ttl: 14, age: 0, amp });
   }
   draw(duel, dt, alpha = 1) {
     this.setVenue(duel.venue);
@@ -356,7 +359,13 @@ export class RingView {
       g.globalAlpha = Math.max(0, 1 - t);
       g.fillStyle = sp.color;
       g.strokeStyle = sp.color;
-      if (sp.ring) {
+      if (sp.floor) {
+        const radius = (0.14 + Math.sqrt(t)) * h * 0.14;
+        g.beginPath();
+        g.ellipse(sp.x, sp.y, radius, radius * 0.19, 0, 0, 2 * PI);
+        g.lineWidth = 1 + 3 * (1 - t);
+        g.stroke();
+      } else if (sp.ring) {
         const radius = (0.19 + Math.sqrt(t)) * sp.amp * h * 0.13;
         g.beginPath();
         g.arc(sp.x, sp.y, radius, 0, 2 * PI);
